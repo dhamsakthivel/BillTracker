@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoadError, loadErrorDetail, loadErrorMessage } from "@/components/LoadError";
+import { CopyAddress } from "@/components/CopyAddress";
 import { StatusBadge } from "@/components/StatusBadge";
 import { todayInZone, formatDue } from "@/lib/dates";
 import { formatMoney, totalsByCurrency } from "@/lib/money";
@@ -11,11 +12,15 @@ export default async function HomePage() {
   let membership;
   let bills;
   let subs;
+  let address = "";
   let mailError = "";
   try {
-    const { getMembership } = await import("@/server/data/households");
+    const { activeAddress, getMembership } = await import("@/server/data/households");
+    const { inboundDomain } = await import("@/server/inbound/parse");
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
+    const localPart = await activeAddress();
+    address = localPart ? `${localPart}@${inboundDomain()}` : "";
     const { pollHouseholdMail } = await import("@/server/inbound/poll");
     try {
       await pollHouseholdMail();
@@ -122,8 +127,16 @@ export default async function HomePage() {
       </section>
       {bills.length === 0 ? (
         <div className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
-          <p>No bills yet. Forward one to see it here.</p>
-          <form action="/forms" method="post" className="mt-3">
+          <h2 className="font-semibold">See your first bill</h2>
+          <p className="mt-2 text-slate-600">Forward one bill email to this address. Then open Needs review.</p>
+          {address ? <p className="mt-3 break-all font-medium">{address}</p> : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {address ? <CopyAddress address={address} /> : null}
+            <Link href="/review" className="inline-flex items-center rounded-lg border border-[#e4e6ea] px-3">
+              Open Needs review
+            </Link>
+          </div>
+          <form action="/forms" method="post" className="mt-4">
             <input type="hidden" name="intent" value="sample" />
             <input type="hidden" name="back" value="/home" />
             <button className="rounded-lg border border-[#e4e6ea] px-3">Load sample bills</button>
