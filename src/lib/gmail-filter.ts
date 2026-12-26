@@ -1,0 +1,38 @@
+export const BILL_FILTER_QUERY =
+  'subject:(bill OR invoice OR statement OR ebill OR "e-bill" OR "payment due" OR "amount due" OR "bill is ready" OR "statement is ready" OR "due date")';
+
+export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
+
+export type ForwardingAddress = {
+  forwardingEmail: string;
+  verificationStatus: string;
+};
+
+export type GmailSetupStatus =
+  | "not_configured"
+  | "disconnected"
+  | "needs_forwarding_approval"
+  | "waiting_for_confirmation"
+  | "filter_ready"
+  | "error";
+
+export function forwardingState(addresses: ForwardingAddress[], householdAddress: string) {
+  const match = addresses.find(
+    (row) => row.forwardingEmail.trim().toLowerCase() === householdAddress.trim().toLowerCase(),
+  );
+  if (!match) return "missing" as const;
+  if (match.verificationStatus === "accepted") return "accepted" as const;
+  return "pending" as const;
+}
+
+export function filterAlreadyForwards(
+  filters: { criteria?: { query?: string | null } | null; action?: { forward?: string | null } | null }[],
+  householdAddress: string,
+) {
+  const address = householdAddress.trim().toLowerCase();
+  return filters.some(
+    (filter) =>
+      (filter.criteria?.query ?? "").trim() === BILL_FILTER_QUERY &&
+      (filter.action?.forward ?? "").trim().toLowerCase() === address,
+  );
+}

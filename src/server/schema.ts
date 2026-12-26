@@ -2,6 +2,7 @@ export const INIT_MIGRATION = "001_init.sql";
 export const INBOUND_MIGRATION = "002_inbound.sql";
 export const BILL_MAIL_MIGRATION = "003_bill_mail.sql";
 export const BILL_CATEGORY_MIGRATION = "004_bill_category.sql";
+export const GMAIL_CONNECT_MIGRATION = "005_gmail_connect.sql";
 
 export const INIT_SQL = `
 create table if not exists public.households (
@@ -134,4 +135,36 @@ alter table public.bills add constraint bills_category_check
       'other'
     )
   );
+`;
+
+export const GMAIL_CONNECT_SQL = `
+create table if not exists public.app_keys (
+  name text primary key,
+  value text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.gmail_oauth_states (
+  state_hash text primary key,
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.gmail_connections (
+  household_id uuid primary key references public.households(id) on delete cascade,
+  google_email text not null,
+  refresh_token_enc text not null,
+  setup_status text not null default 'needs_forwarding_approval'
+    check (setup_status in (
+      'needs_forwarding_approval',
+      'waiting_for_confirmation',
+      'filter_ready',
+      'error'
+    )),
+  setup_detail text,
+  filter_id text,
+  updated_at timestamptz not null default now()
+);
 `;

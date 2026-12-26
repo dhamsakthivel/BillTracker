@@ -3,6 +3,8 @@ import pg from "pg";
 import {
   BILL_CATEGORY_MIGRATION,
   BILL_CATEGORY_SQL,
+  GMAIL_CONNECT_MIGRATION,
+  GMAIL_CONNECT_SQL,
   BILL_MAIL_MIGRATION,
   BILL_MAIL_SQL,
   INBOUND_MIGRATION,
@@ -173,6 +175,21 @@ async function applyPostgresMigrations(url: string) {
         throw error;
       }
     }
+    const gmail = await client.query("select to_regclass('public.gmail_connections') as gmail_connections");
+    if (!gmail.rows[0]?.gmail_connections) {
+      await client.query("begin");
+      try {
+        await client.query(GMAIL_CONNECT_SQL);
+        await client.query(
+          "insert into schema_migrations (name) values ($1) on conflict (name) do nothing",
+          [GMAIL_CONNECT_MIGRATION],
+        );
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    }
   } finally {
     await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
     await client.end();
@@ -221,6 +238,12 @@ async function startLocal() {
     );
     if (!category.rows[0]?.category) {
       await local.exec(BILL_CATEGORY_SQL);
+    }
+    const gmail = await local.query<{ gmail_connections: string | null }>(
+      "select to_regclass('public.gmail_connections') as gmail_connections",
+    );
+    if (!gmail.rows[0]?.gmail_connections) {
+      await local.exec(GMAIL_CONNECT_SQL);
     }
     return local;
   } catch (error) {

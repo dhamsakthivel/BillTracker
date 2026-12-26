@@ -6,15 +6,18 @@ import { activeAddress, getMembership } from "@/server/data/households";
 import { openConfirmation } from "@/server/data/confirmations";
 import { inboundDomain } from "@/server/inbound/parse";
 import { mailConfigured, pollHouseholdMail } from "@/server/inbound/poll";
+import { gmailConfigured } from "@/server/gmail/oauth";
+import { finishGmailFilterSetup, gmailSetup } from "@/server/gmail/setup";
 
 export default async function SetupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ failed?: string }>;
+  searchParams: Promise<{ failed?: string; gmail?: string }>;
 }) {
   let membership;
   let localPart;
   let confirmation;
+  let gmail: { email: string; status: string; detail: string | null } | null = null;
   let mailError = "";
   try {
     membership = await getMembership();
@@ -28,6 +31,12 @@ export default async function SetupPage({
         const detail = error instanceof Error ? error.message : "";
         mailError = detail ? `Could not check for new mail. ${detail}` : "Could not check for new mail";
       }
+      try {
+        await finishGmailFilterSetup();
+      } catch (error) {
+        console.error(error);
+      }
+      gmail = await gmailSetup();
     }
     confirmation = await openConfirmation();
   } catch (error) {
@@ -37,6 +46,8 @@ export default async function SetupPage({
   if (params.failed && !mailError) mailError = "Could not check for new mail";
   const address = localPart ? `${localPart}@${inboundDomain()}` : "";
   const ready = mailConfigured();
+  const gmailReady = gmailConfigured();
+  const owner = membership.role === "owner";
 
   return (
     <div className="mx-auto max-w-lg">
@@ -62,6 +73,7 @@ export default async function SetupPage({
         <p className="mt-4 text-slate-600">Mail checking starts after the Resend key is added.</p>
       ) : null}
       {mailError ? <p className="mt-4 text-slate-600">{mailError}</p> : null}
+      {params.gmail ? <p className="mt-4 text-slate-600">{params.gmail}</p> : null}
       <ol className="mt-6 list-decimal space-y-2 pl-5">
         <li>Copy this address.</li>
         <li>Open one bill email and forward it to this address.</li>
@@ -70,6 +82,67 @@ export default async function SetupPage({
       <p className="mt-4">
         <Link href="/review" className="underline">Open Needs review</Link>
       </p>
+      {owner ? (
+        <section className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
+          <h2 className="font-semibold">Connect Gmail</h2>
+          {!gmailReady ? (
+            <p className="mt-2 text-sm text-slate-600">
+              Automatic filter setup starts after the Google connection keys are added. Until then, use the steps below.
+            </p>
+          ) : !gmail ? (
+            <>
+              <p className="mt-2 text-sm text-slate-600">
+                Allow Gmail settings access. The app then creates the bill filter. If Google needs a final approval, confirm it here.
+              </p>
+              <a
+                className="mt-3 inline-flex items-center rounded-lg bg-[#0b5d63] px-3 text-white"
+                href="/api/gmail/connect"
+              >
+                Connect Gmail
+              </a>
+            </>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-slate-600">Connected as {gmail.email}.</p>
+              {gmail.status === "filter_ready" ? (
+                <p className="mt-2 text-sm">The bill filter is set. New bill mail forwards to this household.</p>
+              ) : null}
+              {gmail.status === "needs_forwarding_approval" ? (
+                <div className="mt-3 text-sm">
+                  <p>Gmail needs this household address added once before the filter can forward mail.</p>
+                  <ol className="mt-2 list-decimal space-y-1 pl-5">
+                    <li>Open Gmail on a computer.</li>
+                    <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
+                    <li>Paste the address above. Google emails a confirmation here, not to you.</li>
+                    <li>Return here and confirm. Leave Disable forwarding selected in Gmail.</li>
+                  </ol>
+                </div>
+              ) : null}
+              {gmail.status === "waiting_for_confirmation" ? (
+                <p className="mt-2 text-sm">Gmail is waiting for your final approval of the forwarding address.</p>
+              ) : null}
+              {gmail.status === "error" ? (
+                <p className="mt-2 text-sm text-slate-600">{gmail.detail || "Gmail filter setup failed."}</p>
+              ) : null}
+              {gmail.detail && gmail.status !== "error" && gmail.status !== "filter_ready" ? (
+                <p className="mt-2 text-sm text-slate-600">{gmail.detail}</p>
+              ) : null}
+              {gmail.status !== "filter_ready" ? (
+                <form action="/forms" method="post" className="mt-3">
+                  <input type="hidden" name="intent" value="finish-gmail-setup" />
+                  <input type="hidden" name="back" value="/setup" />
+                  <button className="rounded-lg border border-[#e4e6ea] px-3">Finish Gmail setup</button>
+                </form>
+              ) : null}
+              <form action="/forms" method="post" className="mt-3">
+                <input type="hidden" name="intent" value="disconnect-gmail" />
+                <input type="hidden" name="back" value="/setup" />
+                <button className="rounded-lg border border-[#e4e6ea] px-3">Disconnect Gmail</button>
+              </form>
+            </>
+          )}
+        </section>
+      ) : null}
       {confirmation && !confirmation.expired ? (
         <div className="mt-6 rounded-lg border border-[#e4e6ea] p-4">
           <p className="font-medium">Gmail asked to forward mail here</p>
@@ -84,6 +157,11 @@ export default async function SetupPage({
           {confirmation.confirmation_code ? (
             <p className="mt-3 text-sm">Or enter this code in Gmail: {confirmation.confirmation_code}</p>
           ) : null}
+          {gmail && gmail.status !== "filter_ready" ? (
+            <p className="mt-3 text-sm text-slate-600">
+              After you confirm, return here. The app then creates the bill filter.
+            </p>
+          ) : null}
         </div>
       ) : confirmation?.expired ? (
         <p className="mt-6 text-slate-600">
@@ -94,13 +172,17 @@ export default async function SetupPage({
       )}
       <section className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
         <h2 className="font-semibold">Forward new bills automatically</h2>
-        <p className="mt-2 text-sm text-slate-600">Do this after the first bill is visible. It is optional.</p>
+        <p className="mt-2 text-sm text-slate-600">
+          {gmail?.status === "filter_ready"
+            ? "The connected Gmail account already has the bill filter."
+            : "Use this if you are setting the filter yourself."}
+        </p>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
           <li>Open Gmail on a computer.</li>
           <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
           <li>Paste this address. Google emails a confirmation here, not to you.</li>
           <li>Return here and open Confirm with Google. Then leave Disable forwarding selected in Gmail.</li>
-          <li>Create a filter for each biller and choose Forward it.</li>
+          <li>Create one filter with the bill search and choose Forward it to this address.</li>
         </ol>
       </section>
       {(process.env.CURSOR_APP_ID?.trim() ?? "") === "" ? (
