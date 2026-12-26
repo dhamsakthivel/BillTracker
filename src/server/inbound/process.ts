@@ -1,8 +1,10 @@
 import "server-only";
 import { db } from "../db";
+import { safeConfirmUrl } from "../data/confirmations";
 import {
   billerName,
   cleanMailText,
+  dmarcResult,
   extractConfirmCode,
   extractConfirmUrl,
   isGoogleForwardingMail,
@@ -19,6 +21,7 @@ export type ReceivedMail = {
   subject?: string | null;
   text?: string | null;
   html?: string | null;
+  headers?: Record<string, string> | null;
   authentication?: { dmarc?: string | null } | null;
 };
 
@@ -30,7 +33,14 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
      returning id`,
     [mail.id, svixId ?? null, mail.from, mail.subject ?? null, mail.authentication?.dmarc ?? null],
   );
-  if (!inserted.rowCount) return "duplicate";
+  if (!inserted.rowCount) {
+    const existing = await db().query(
+      "select state from public.inbound_emails where resend_email_id = $1",
+      [mail.id],
+    );
+    const google = isGoogleForwardingMail(mail.from, mail.subject ?? "");
+    if (existing.rows[0]?.state === "processed" && !google) return "duplicate";
+  }
 
   const household = await findHousehold(mail);
   if (!household) {
@@ -50,19 +60,32 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
 
   const subject = mail.subject ?? "";
   const cleaned = cleanMailText(mail.text, mail.html);
-  const dmarc = mail.authentication?.dmarc ?? null;
+  const dmarc = dmarcResult(mail);
 
   if (isGoogleForwardingMail(mail.from, subject)) {
-    const confirmUrl = dmarc === "pass" ? extractConfirmUrl(`${cleaned} ${mail.text ?? ""} ${mail.html ?? ""}`) : null;
+    const confirmUrl =
+      dmarc === "fail"
+        ? null
+        : extractConfirmUrl(`${mail.text ?? ""}\n${mail.html ?? ""}\n${cleaned}`);
     if (!confirmUrl) {
       await mark(mail.id, household.id, "dropped", "unverified");
       return "ignored-confirmation";
     }
-    await db().query(
-      `insert into public.forwarding_confirmations (household_id, confirm_url, confirmation_code, expires_at)
-       values ($1, $2, $3, now() + interval '1 hour')`,
-      [household.id, confirmUrl, extractConfirmCode(cleaned)],
+    const prior = await db().query(
+      `select confirm_url, expires_at > now() as open
+       from public.forwarding_confirmations
+       where household_id = $1`,
+      [household.id],
     );
+    const validOpen = prior.rows.some((row) => row.open && safeConfirmUrl(String(row.confirm_url)));
+    const hadValid = prior.rows.some((row) => safeConfirmUrl(String(row.confirm_url)));
+    if (!validOpen && !hadValid) {
+      await db().query(
+        `insert into public.forwarding_confirmations (household_id, confirm_url, confirmation_code, expires_at)
+         values ($1, $2, $3, now() + interval '1 hour')`,
+        [household.id, confirmUrl, extractConfirmCode(`${subject} ${cleaned}`)],
+      );
+    }
     await mark(mail.id, household.id, "processed", "trusted");
     return "confirmation";
   }
@@ -84,7 +107,7 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
 
 async function findHousehold(mail: ReceivedMail) {
   const received = matchingLocalParts(mail.received_for ?? []);
-  const locals = received.length > 0 ? received : matchingLocalParts(mail.to ?? []);
+  const locals = received.length > 0 ? received : matchingLocalParts([...(mail.to ?? []), ...(mail.received_for ?? [])]);
   if (locals.length !== 1) return null;
   const result = await db().query(
     `select household_id from public.inbound_addresses

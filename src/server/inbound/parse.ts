@@ -46,13 +46,32 @@ export function cleanMailText(text: string | null | undefined, html: string | nu
     .trim();
 }
 
+export function unwrapMail(text: string) {
+  let current = text.replace(/=\r?\n/g, "");
+  const wrapped =
+    /(https:\/\/(?:mail-settings\.google\.com|mail\.google\.com)\/mail\/(?:vf|uf)-[^\s"'<>]*)(?:\r?\n[ \t]*|[ \t]+)(?!https:)([A-Za-z0-9%._~:/?#[\]@!$&'()*+,;=-]+)/gi;
+  for (let i = 0; i < 12; i += 1) {
+    const next = current.replace(wrapped, (full, head: string, tail: string) => {
+      if (/[%=-]$/.test(head) || /[%\d]/.test(tail)) return `${head}${tail}`;
+      return full;
+    });
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
 export function extractConfirmUrl(text: string) {
-  const matches = text.match(/https:\/\/[^\s"'<>]+/gi) ?? [];
+  const matches = unwrapMail(text).match(/https:\/\/[^\s"'<>]+/gi) ?? [];
   for (const raw of matches) {
     try {
       const url = new URL(raw.replace(/[).,]+$/, ""));
       if (url.protocol !== "https:") continue;
-      if (url.hostname === "mail.google.com" || url.hostname === "mail-settings.google.com") {
+      if (
+        (url.hostname === "mail.google.com" || url.hostname === "mail-settings.google.com") &&
+        url.pathname.startsWith("/mail/vf-") &&
+        url.pathname !== "/mail/vf-"
+      ) {
         return url.toString();
       }
     } catch {
@@ -63,8 +82,23 @@ export function extractConfirmUrl(text: string) {
 }
 
 export function extractConfirmCode(text: string) {
+  const labeled = text.match(/confirmation code:\s*(\d{6,12})/i);
+  if (labeled) return labeled[1];
+  const subject = text.match(/\(#(\d{6,12})\)/);
+  if (subject) return subject[1];
   const match = text.match(/\b(\d{6,12})\b/);
   return match?.[1] ?? null;
+}
+
+export function dmarcResult(mail: {
+  authentication?: { dmarc?: string | null } | null;
+  headers?: Record<string, string> | null;
+}) {
+  const direct = mail.authentication?.dmarc?.trim().toLowerCase();
+  if (direct) return direct;
+  const header = mail.headers?.["authentication-results"] ?? mail.headers?.["Authentication-Results"] ?? "";
+  const match = header.match(/\bdmarc=([a-z_]+)/i);
+  return match?.[1]?.toLowerCase() ?? null;
 }
 
 export function isGoogleForwardingMail(from: string, subject: string) {

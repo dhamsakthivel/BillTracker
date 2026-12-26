@@ -13,10 +13,26 @@ export async function openConfirmation() {
     [household.id],
   );
   const row = result.rows[0] as { confirm_url: string; confirmation_code: string | null } | undefined;
-  if (!row) return undefined;
+  if (!row) {
+    const expired = await db().query(
+      `select 1 from public.forwarding_confirmations
+       where household_id = $1
+       limit 1`,
+      [household.id],
+    );
+    return expired.rowCount ? { expired: true as const } : undefined;
+  }
   const confirmUrl = safeConfirmUrl(row.confirm_url);
-  if (!confirmUrl) return undefined;
-  return { confirm_url: confirmUrl, confirmation_code: row.confirmation_code };
+  if (!confirmUrl) {
+    const expired = await db().query(
+      `select 1 from public.forwarding_confirmations
+       where household_id = $1
+       limit 1`,
+      [household.id],
+    );
+    return expired.rowCount ? { expired: true as const } : undefined;
+  }
+  return { confirm_url: confirmUrl, confirmation_code: row.confirmation_code, expired: false as const };
 }
 
 export function safeConfirmUrl(value: string) {
@@ -24,6 +40,7 @@ export function safeConfirmUrl(value: string) {
     const url = new URL(value);
     if (url.protocol !== "https:") return null;
     if (url.hostname !== "mail-settings.google.com" && url.hostname !== "mail.google.com") return null;
+    if (!url.pathname.startsWith("/mail/vf-") || url.pathname === "/mail/vf-") return null;
     return url.toString();
   } catch {
     return null;

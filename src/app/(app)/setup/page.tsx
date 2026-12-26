@@ -6,21 +6,34 @@ import { openConfirmation } from "@/server/data/confirmations";
 import { inboundDomain } from "@/server/inbound/parse";
 import { mailConfigured, pollHouseholdMail } from "@/server/inbound/poll";
 
-export default async function SetupPage() {
+export default async function SetupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ failed?: string }>;
+}) {
   let membership;
   let localPart;
   let confirmation;
+  let mailError = "";
   try {
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
     localPart = await activeAddress();
     if (membership.role === "owner") {
-      await pollHouseholdMail().catch((error: unknown) => console.error(error));
+      try {
+        await pollHouseholdMail();
+      } catch (error) {
+        console.error(error);
+        const detail = error instanceof Error ? error.message : "";
+        mailError = detail ? `Could not check for new mail. ${detail}` : "Could not check for new mail";
+      }
     }
     confirmation = await openConfirmation();
   } catch (error) {
     return pageLoadError(error);
   }
+  const params = await searchParams;
+  if (params.failed && !mailError) mailError = "Could not check for new mail";
   const address = localPart ? `${localPart}@${inboundDomain()}` : "";
   const ready = mailConfigured();
 
@@ -47,6 +60,7 @@ export default async function SetupPage() {
       {!ready ? (
         <p className="mt-4 text-slate-600">Mail checking starts after the Resend key is added.</p>
       ) : null}
+      {mailError ? <p className="mt-4 text-slate-600">{mailError}</p> : null}
       <ol className="mt-6 list-decimal space-y-2 pl-5">
         <li>Open Gmail on a computer.</li>
         <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
@@ -55,7 +69,7 @@ export default async function SetupPage() {
         <li>Create a filter for each biller and choose Forward it.</li>
         <li>Older bills: forward them by hand. They will wait in Needs review.</li>
       </ol>
-      {confirmation ? (
+      {confirmation && !confirmation.expired ? (
         <div className="mt-6 rounded-lg border border-[#e4e6ea] p-4">
           <p className="font-medium">Gmail asked to forward mail here</p>
           <p className="mt-2 text-sm">Only confirm if you just added this address in your own Gmail.</p>
@@ -70,6 +84,10 @@ export default async function SetupPage() {
             <p className="mt-3 text-sm">Or enter this code in Gmail: {confirmation.confirmation_code}</p>
           ) : null}
         </div>
+      ) : confirmation?.expired ? (
+        <p className="mt-6 text-slate-600">
+          The Gmail confirmation expired. In Gmail, open this forwarding address and choose Resend email. Then return here.
+        </p>
       ) : (
         <p className="mt-6 text-slate-600">Waiting for your first email.</p>
       )}
