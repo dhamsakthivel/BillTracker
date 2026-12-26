@@ -11,6 +11,7 @@ import {
   dismissBill,
   markPaid,
   seedSampleBills,
+  setBillCategory,
   undoPaid,
   updateBill,
 } from "@/server/data/bills";
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
         currency: text(form, "currency") || "CAD",
         dueOn: text(form, "dueOn"),
         autopay: form.get("autopay") === "on",
+        category: text(form, "category") || undefined,
       });
       return see(`/bills/${id}`);
     }
@@ -74,7 +76,13 @@ export async function POST(request: Request) {
         currency: text(form, "currency") || "CAD",
         dueOn: text(form, "dueOn"),
         autopay: form.get("autopay") === "on",
+        category: text(form, "category") || undefined,
       });
+      return see(`/bills/${id}`);
+    }
+    if (intent === "set-category") {
+      const id = text(form, "id");
+      await setBillCategory(id, text(form, "category"));
       return see(`/bills/${id}`);
     }
     if (intent === "mark-paid") {

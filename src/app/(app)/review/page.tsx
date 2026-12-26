@@ -4,6 +4,7 @@ import { MailText } from "@/components/MailText";
 import { listBills } from "@/server/data/bills";
 import { getMembership } from "@/server/data/households";
 import Link from "next/link";
+import { categoryLabel, resolveCategory } from "@/lib/category";
 
 export default async function ReviewPage() {
   let bills;
@@ -51,6 +52,10 @@ export default async function ReviewPage() {
         <div>
           <dt className="text-sm text-slate-500">Due</dt>
           <dd>{bill.due_on ?? "Date needed"}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-slate-500">Category</dt>
+          <dd>{categoryLabel(resolveCategory(bill.category, bill.biller_name))}</dd>
         </div>
       </dl>
       {bill.amount_due_cents === null || !bill.due_on ? (

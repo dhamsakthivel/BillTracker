@@ -5,6 +5,8 @@ import { formatDue, todayInZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { MailText } from "@/components/MailText";
 import { getBill } from "@/server/data/bills";
+import { CategorySelect } from "@/components/CategorySelect";
+import { categoryLabel, resolveCategory } from "@/lib/category";
 import { getMembership, listMembers } from "@/server/data/households";
 
 export default async function BillPage({
@@ -36,12 +38,14 @@ export default async function BillPage({
   const today = todayInZone(membership.timezone);
   const query = await searchParams;
   const amount = bill.amount_due_cents === null ? "" : (Number(bill.amount_due_cents) / 100).toFixed(2);
+  const category = resolveCategory(bill.category, bill.biller_name);
 
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-2xl font-semibold">{bill.biller_name}</h1>
       <p className="tabular mt-2 text-3xl">{formatMoney(bill.amount_due_cents === null ? null : Number(bill.amount_due_cents), bill.currency)}</p>
       <p className="mt-1 text-slate-600">{formatDue(bill.due_on)}</p>
+      <p className="mt-1 text-sm text-slate-600">{categoryLabel(category)}</p>
       <div className="mt-3">
         <StatusBadge
           today={today}
@@ -97,6 +101,17 @@ export default async function BillPage({
         </label>
         <button className="rounded-lg border border-[#e4e6ea] px-3">Save owner</button>
       </form>
+      <form action="/forms" method="post" className="mt-6 flex flex-col gap-2">
+        <input type="hidden" name="intent" value="set-category" />
+        <input type="hidden" name="back" value={`/bills/${bill.id}`} />
+        <input type="hidden" name="id" value={bill.id} />
+        <label className="flex flex-col gap-1">
+          Category
+          <CategorySelect value={category} />
+        </label>
+        <p className="text-sm text-slate-600">Set from the biller name. Change it if this bill belongs somewhere else.</p>
+        <button className="rounded-lg border border-[#e4e6ea] px-3">Save category</button>
+      </form>
       <form action="/forms" method="post" className="mt-6 flex flex-col gap-3">
         <input type="hidden" name="intent" value="update-bill" />
         <input type="hidden" name="back" value={`/bills/${bill.id}`} />
@@ -117,6 +132,10 @@ export default async function BillPage({
         <label className="flex flex-col gap-1">
           Due date
           <input name="dueOn" type="date" defaultValue={bill.due_on ?? ""} className="rounded-lg border border-[#e4e6ea] px-3" />
+        </label>
+        <label className="flex flex-col gap-1">
+          Category
+          <CategorySelect value={category} />
         </label>
         <label className="flex items-center gap-2">
           <input name="autopay" type="checkbox" defaultChecked={bill.autopay} className="min-h-0" />

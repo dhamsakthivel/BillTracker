@@ -1,4 +1,5 @@
 import "server-only";
+import { categoryFromBillerName } from "@/lib/category";
 import { db } from "../db";
 import { safeConfirmUrl } from "../data/confirmations";
 import {
@@ -106,17 +107,19 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
   const reason = reviewReason({ handForwarded, dmarc });
   const quote = display || subject || "No text was saved.";
   const emailRow = await db().query("select id from public.inbound_emails where resend_email_id = $1", [mail.id]);
+  const name = handForwarded ? forwardedBiller(display || cleaned, billerName(mail.from)) : billerName(mail.from);
   await db().query(
     `insert into public.bills
-      (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, source, needs_review, review_reason, source_quote, inbound_email_id)
-     values ($1, $2, null, 'CAD', null, 'unconfirmed', $3, true, $4, $5, $6)`,
+      (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, source, needs_review, review_reason, source_quote, inbound_email_id, category, category_locked)
+     values ($1, $2, null, 'CAD', null, 'unconfirmed', $3, true, $4, $5, $6, $7, false)`,
     [
       household.id,
-      handForwarded ? forwardedBiller(display || cleaned, billerName(mail.from)) : billerName(mail.from),
+      name,
       handForwarded ? "forwarded" : "inbound",
       reason,
       quote,
       emailRow.rows[0]?.id ?? null,
+      categoryFromBillerName(name),
     ],
   );
   await mark(mail.id, household.id, "processed", dmarc === "pass" ? "new" : "unverified");
@@ -142,14 +145,14 @@ async function refreshSavedMail(mail: ReceivedMail, householdId: string) {
   ]);
 
   const linked = await db().query(
-    "select id, biller_name, source from public.bills where household_id = $1 and inbound_email_id = $2",
+    "select id, biller_name, source, category_locked from public.bills where household_id = $1 and inbound_email_id = $2",
     [householdId, emailId],
   );
   const candidates = linked.rowCount
     ? linked.rows
     : (
         await db().query(
-          `select id, biller_name, source, source_quote, created_at from public.bills
+          `select id, biller_name, source, source_quote, created_at, category_locked from public.bills
            where household_id = $1
              and inbound_email_id is null
              and source in ('inbound', 'forwarded')
@@ -179,11 +182,14 @@ async function refreshSavedMail(mail: ReceivedMail, householdId: string) {
       ? forwardedBiller(display || cleaned, currentName)
       : currentName;
   const rename = /^Date:/i.test(currentName) && nextName !== currentName;
+  const relock = rename && !bill.category_locked;
   await db().query(
     `update public.bills
-     set source_quote = $3, inbound_email_id = $4, biller_name = case when $5 then $6 else biller_name end
+     set source_quote = $3, inbound_email_id = $4,
+         biller_name = case when $5 then $6 else biller_name end,
+         category = case when $7 then $8 else category end
      where id = $1 and household_id = $2`,
-    [bill.id, householdId, quote, emailId, rename, nextName],
+    [bill.id, householdId, quote, emailId, rename, nextName, relock, categoryFromBillerName(nextName)],
   );
 }
 

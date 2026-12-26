@@ -4,6 +4,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { formatDue, todayInZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { billLabel } from "@/lib/status";
+import { categoryLabel, resolveCategory } from "@/lib/category";
 import { pageLoadError } from "@/server/page-error";
 import { listBills } from "@/server/data/bills";
 import { getMembership } from "@/server/data/households";
@@ -86,6 +87,7 @@ export default async function BillsPage({
               <p className="tabular text-sm text-slate-600">
                 {formatMoney(bill.amount_due_cents === null ? null : Number(bill.amount_due_cents), bill.currency)} · {formatDue(bill.due_on)}
               </p>
+              <p className="text-sm text-slate-600">{categoryLabel(resolveCategory(bill.category, bill.biller_name))}</p>
               <StatusBadge
                 today={today}
                 bill={{

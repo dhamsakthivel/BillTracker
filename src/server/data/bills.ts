@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { BILL_CATEGORIES, categoryFromBillerName, isBillCategory } from "@/lib/category";
 import { db } from "../db";
 import { requireUser } from "../auth";
 import { requireHousehold } from "./households";
@@ -19,6 +20,8 @@ export type BillRow = {
   dismissed_at: string | null;
   confirmed_at: string | null;
   source: string;
+  category: string | null;
+  category_locked: boolean;
 };
 
 const billInput = z.object({
@@ -27,7 +30,13 @@ const billInput = z.object({
   currency: z.string().trim().length(3).default("CAD"),
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
   autopay: z.boolean().optional(),
+  category: z.enum(BILL_CATEGORIES).optional(),
 });
+
+function chosenCategory(billerName: string, category?: string) {
+  if (category && isBillCategory(category)) return { category, locked: true };
+  return { category: categoryFromBillerName(billerName), locked: false };
+}
 
 function centsFrom(amount?: string) {
   if (!amount) return null;
@@ -40,7 +49,8 @@ export async function listBills() {
   const household = await requireHousehold();
   const result = await db().query(
     `select id, biller_name, amount_due_cents::int as amount_due_cents, currency, due_on::text, payment_state, needs_review,
-            review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source
+            review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source,
+            category, category_locked
      from public.bills
      where household_id = $1 and dismissed_at is null
      order by due_on nulls first, biller_name`,
@@ -53,7 +63,8 @@ export async function getBill(id: string) {
   const household = await requireHousehold();
   const result = await db().query(
     `select id, biller_name, amount_due_cents::int as amount_due_cents, currency, due_on::text, payment_state, needs_review,
-            review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source
+            review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source,
+            category, category_locked
      from public.bills
      where household_id = $1 and id = $2`,
     [household.id, id],
@@ -65,10 +76,11 @@ export async function addBill(input: unknown) {
   const user = await requireUser();
   const household = await requireHousehold();
   const data = billInput.parse(input);
+  const picked = chosenCategory(data.billerName, data.category);
   const result = await db().query(
     `insert into public.bills
-      (household_id, biller_name, amount_due_cents, currency, due_on, autopay, payment_state, source, needs_review)
-     values ($1, $2, $3, $4, $5, $6, $7, 'manual', false)
+      (household_id, biller_name, amount_due_cents, currency, due_on, autopay, payment_state, source, needs_review, category, category_locked)
+     values ($1, $2, $3, $4, $5, $6, $7, 'manual', false, $8, $9)
      returning id`,
     [
       household.id,
@@ -78,6 +90,8 @@ export async function addBill(input: unknown) {
       data.dueOn || null,
       Boolean(data.autopay),
       data.autopay ? "autopay_expected" : "unconfirmed",
+      picked.category,
+      picked.locked,
     ],
   );
   await db().query(
@@ -90,10 +104,18 @@ export async function addBill(input: unknown) {
 export async function updateBill(id: string, input: unknown) {
   const household = await requireHousehold();
   const data = billInput.parse(input);
+  const current = await getBill(id);
+  if (!current) throw new Error("Bill not found");
+  const guessed = categoryFromBillerName(data.billerName);
+  const picked = data.category
+    ? { category: data.category, locked: data.category !== guessed }
+    : current.category_locked
+      ? { category: current.category ?? guessed, locked: true }
+      : { category: guessed, locked: false };
   const result = await db().query(
     `update public.bills
      set biller_name = $3, amount_due_cents = $4, currency = $5, due_on = $6, autopay = $7,
-         needs_review = false, review_reason = null
+         needs_review = false, review_reason = null, category = $8, category_locked = $9
      where id = $1 and household_id = $2 and dismissed_at is null`,
     [
       id,
@@ -103,6 +125,8 @@ export async function updateBill(id: string, input: unknown) {
       data.currency.toUpperCase(),
       data.dueOn || null,
       Boolean(data.autopay),
+      picked.category,
+      picked.locked,
     ],
   );
   if (!result.rowCount) throw new Error("Bill not found");
@@ -155,6 +179,19 @@ export async function assignBill(id: string, assigneeId: string | null) {
   );
 }
 
+export async function setBillCategory(id: string, category: string) {
+  const household = await requireHousehold();
+  if (!isBillCategory(category)) throw new Error("Choose a category");
+  const result = await db().query(
+    `update public.bills
+     set category = $3, category_locked = true
+     where id = $1 and household_id = $2 and dismissed_at is null
+     returning id`,
+    [id, household.id, category],
+  );
+  if (!result.rowCount) throw new Error("Bill not found");
+}
+
 export async function confirmReview(id: string) {
   const household = await requireHousehold();
   const bill = await getBill(id);
@@ -175,11 +212,11 @@ export async function seedSampleBills() {
   if (existing.rowCount) return;
   await db().query(
     `insert into public.bills
-      (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, needs_review, review_reason, source_quote, source, autopay)
+      (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, needs_review, review_reason, source_quote, source, autopay, category, category_locked)
      values
-      ($1, 'Hydro One', 14210, 'CAD', current_date + 5, 'unconfirmed', false, null, null, 'manual', false),
-      ($1, 'City Water', 6840, 'CAD', current_date - 2, 'unconfirmed', false, null, null, 'manual', false),
-      ($1, 'Bell', null, 'CAD', null, 'unconfirmed', true, 'The amount was missing', 'Your statement is ready.', 'forwarded', false)`,
+      ($1, 'Hydro One', 14210, 'CAD', current_date + 5, 'unconfirmed', false, null, null, 'manual', false, 'utilities', false),
+      ($1, 'City Water', 6840, 'CAD', current_date - 2, 'unconfirmed', false, null, null, 'manual', false, 'utilities', false),
+      ($1, 'Bell', null, 'CAD', null, 'unconfirmed', true, 'The amount was missing', 'Your statement is ready.', 'forwarded', false, 'phone_internet', false)`,
     [household.id],
   );
   await db().query(

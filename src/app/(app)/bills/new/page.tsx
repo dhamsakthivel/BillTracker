@@ -1,3 +1,5 @@
+import { CategorySelect } from "@/components/CategorySelect";
+
 export default function NewBillPage() {
   return (
     <div className="mx-auto max-w-lg">
@@ -24,6 +26,11 @@ export default function NewBillPage() {
           Due date
           <input name="dueOn" type="date" className="rounded-lg border border-[#e4e6ea] px-3" />
         </label>
+        <label className="flex flex-col gap-1">
+          Category
+          <CategorySelect allowAuto />
+        </label>
+        <p className="text-sm text-slate-600">Leave this on the biller name unless the guess is wrong.</p>
         <label className="flex items-center gap-2">
           <input name="autopay" type="checkbox" className="min-h-0" />
           On autopay

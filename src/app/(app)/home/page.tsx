@@ -7,6 +7,8 @@ import { todayInZone, formatDue } from "@/lib/dates";
 import { formatMoney, totalsByCurrency } from "@/lib/money";
 import { billLabel } from "@/lib/status";
 import { summarizeMonth } from "@/lib/summary";
+import { splitConfirmedMonth } from "@/lib/spend";
+import { MonthSplit } from "@/components/MonthSplit";
 
 export default async function HomePage() {
   let membership;
@@ -59,6 +61,19 @@ export default async function HomePage() {
   const subTotals = totalsByCurrency(
     subs.rows.map((row) => ({ amount_due_cents: Number(row.amount_cents), currency: String(row.currency) })),
   );
+  const spend = splitConfirmedMonth(
+    bills.map((bill) => ({
+      ...toStatus(bill),
+      id: bill.id,
+      billerName: bill.biller_name,
+      amountDueCents: bill.amount_due_cents === null ? null : Number(bill.amount_due_cents),
+      currency: bill.currency,
+      confirmedAt: bill.confirmed_at,
+      category: bill.category,
+    })),
+    today,
+    membership.timezone,
+  );
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -103,7 +118,7 @@ export default async function HomePage() {
           </li>
         </ol>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <div className="rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
+          <a href="#month-split" className="rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
             <p className="text-sm text-slate-600">Confirmed this month</p>
             <p className="tabular mt-1 text-xl font-semibold">
               {summary.confirmedThisMonth.length === 0
@@ -113,7 +128,7 @@ export default async function HomePage() {
             <p className="text-sm text-slate-600">
               {summary.confirmedCount === 1 ? "1 bill marked paid" : `${summary.confirmedCount} bills marked paid`}
             </p>
-          </div>
+          </a>
           <Link href="/subscriptions" className="rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
             <p className="text-sm text-slate-600">Subscriptions</p>
             <p className="tabular mt-1 text-xl font-semibold">
@@ -143,6 +158,8 @@ export default async function HomePage() {
           </form>
         </div>
       ) : (
+        <>
+        <MonthSplit spend={spend} />
         <section className="mt-8">
           <h2 className="font-semibold">Still open</h2>
           {soon.length === 0 ? (
@@ -173,6 +190,7 @@ export default async function HomePage() {
             </ul>
           )}
         </section>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 export const INIT_MIGRATION = "001_init.sql";
 export const INBOUND_MIGRATION = "002_inbound.sql";
 export const BILL_MAIL_MIGRATION = "003_bill_mail.sql";
+export const BILL_CATEGORY_MIGRATION = "004_bill_category.sql";
 
 export const INIT_SQL = `
 create table if not exists public.households (
@@ -112,4 +113,25 @@ create table if not exists public.inbound_emails (
 export const BILL_MAIL_SQL = `
 alter table public.inbound_emails add column if not exists body_text text;
 alter table public.bills add column if not exists inbound_email_id uuid;
+`;
+
+export const BILL_CATEGORY_SQL = `
+alter table public.bills add column if not exists category text;
+alter table public.bills add column if not exists category_locked boolean not null default false;
+
+alter table public.bills drop constraint if exists bills_category_check;
+alter table public.bills add constraint bills_category_check
+  check (
+    category is null
+    or category in (
+      'housing',
+      'utilities',
+      'phone_internet',
+      'insurance',
+      'transport',
+      'tax',
+      'subscriptions',
+      'other'
+    )
+  );
 `;
