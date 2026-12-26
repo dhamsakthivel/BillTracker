@@ -1,10 +1,10 @@
-import { addBillAction } from "@/app/actions";
-
 export default function NewBillPage() {
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-2xl font-semibold">Add a bill</h1>
-      <form action={addBillAction} className="mt-6 flex flex-col gap-3">
+      <form action="/forms" method="post" className="mt-6 flex flex-col gap-3">
+        <input type="hidden" name="intent" value="add-bill" />
+        <input type="hidden" name="back" value="/bills/new" />
         <label className="flex flex-col gap-1">
           Biller
           <input name="billerName" required className="rounded-lg border border-[#e4e6ea] px-3" />

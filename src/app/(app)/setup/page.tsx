@@ -1,16 +1,23 @@
 import { redirect } from "next/navigation";
-import { devConfirmAction, replaceAddressAction } from "@/app/actions";
 import { CopyAddress } from "@/components/CopyAddress";
+import { pageLoadError } from "@/server/page-error";
 import { activeAddress, getMembership } from "@/server/data/households";
 import { openConfirmation } from "@/server/data/confirmations";
 
 export default async function SetupPage() {
-  const membership = await getMembership();
-  if (!membership) redirect("/onboarding");
-  const localPart = await activeAddress();
+  let membership;
+  let localPart;
+  let confirmation;
+  try {
+    membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    localPart = await activeAddress();
+    confirmation = await openConfirmation();
+  } catch (error) {
+    return pageLoadError(error);
+  }
   const domain = process.env.INBOUND_DOMAIN ?? "in.yourapp.com";
   const address = localPart ? `${localPart}@${domain}` : "";
-  const confirmation = await openConfirmation();
 
   return (
     <div className="mx-auto max-w-lg">
@@ -19,7 +26,9 @@ export default async function SetupPage() {
       <p className="mt-4 break-all rounded-lg border border-[#e4e6ea] px-3 py-3 font-medium">{address}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <CopyAddress address={address} />
-        <form action={replaceAddressAction}>
+        <form action="/forms" method="post">
+          <input type="hidden" name="intent" value="replace-address" />
+          <input type="hidden" name="back" value="/setup" />
           <button className="rounded-lg border border-[#e4e6ea] px-3">Replace address</button>
         </form>
       </div>
@@ -50,7 +59,9 @@ export default async function SetupPage() {
         <p className="mt-6 text-slate-600">Waiting for your first email.</p>
       )}
       {(process.env.CURSOR_APP_ID?.trim() ?? "") === "" ? (
-        <form action={devConfirmAction} className="mt-4">
+        <form action="/forms" method="post" className="mt-4">
+          <input type="hidden" name="intent" value="dev-confirm" />
+          <input type="hidden" name="back" value="/setup" />
           <button className="rounded-lg border border-[#e4e6ea] px-3">Show a sample confirmation</button>
         </form>
       ) : null}

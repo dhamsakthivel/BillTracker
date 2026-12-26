@@ -1,16 +1,22 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { acceptInviteAction, inviteAction } from "@/app/actions";
+import { pageLoadError } from "@/server/page-error";
 import { getMembership, listMembers } from "@/server/data/households";
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invite?: string; invited?: string }>;
+  searchParams: Promise<{ invite?: string; invited?: string; failed?: string }>;
 }) {
-  const membership = await getMembership();
-  if (!membership) redirect("/onboarding");
-  const members = await listMembers();
+  let membership;
+  let members;
+  try {
+    membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    members = await listMembers();
+  } catch (error) {
+    return pageLoadError(error);
+  }
   const params = await searchParams;
   return (
     <div className="mx-auto max-w-lg">
@@ -24,7 +30,9 @@ export default async function SettingsPage({
         ))}
       </ul>
       {membership.role === "owner" ? (
-        <form action={inviteAction} className="mt-4 flex flex-col gap-2">
+        <form action="/forms" method="post" className="mt-4 flex flex-col gap-2">
+          <input type="hidden" name="intent" value="invite" />
+          <input type="hidden" name="back" value="/settings" />
           <label className="flex flex-col gap-1">
             Invite a partner
             <input name="email" type="email" required className="rounded-lg border border-[#e4e6ea] px-3" />
@@ -40,7 +48,9 @@ export default async function SettingsPage({
           </Link>
         </p>
       ) : null}
-      <form action={acceptInviteAction} className="mt-6 flex flex-col gap-2">
+      <form action="/forms" method="post" className="mt-6 flex flex-col gap-2">
+        <input type="hidden" name="intent" value="accept-invite" />
+        <input type="hidden" name="back" value="/settings" />
         <label className="flex flex-col gap-1">
           Accept an invite token
           <input name="token" className="rounded-lg border border-[#e4e6ea] px-3" />

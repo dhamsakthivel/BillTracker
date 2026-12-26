@@ -1,15 +1,22 @@
 import { redirect } from "next/navigation";
 import { formatMoney } from "@/lib/money";
+import { pageLoadError } from "@/server/page-error";
 import { getMembership } from "@/server/data/households";
 import { db } from "@/server/db";
 
 export default async function SubscriptionsPage() {
-  const membership = await getMembership();
-  if (!membership) redirect("/onboarding");
-  const result = await db().query(
-    "select id, name, amount_cents, currency, cadence from public.subscriptions where household_id = $1 order by amount_cents desc",
-    [membership.id],
-  );
+  let membership;
+  let result;
+  try {
+    membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    result = await db().query(
+      "select id, name, amount_cents, currency, cadence from public.subscriptions where household_id = $1 order by amount_cents desc",
+      [membership.id],
+    );
+  } catch (error) {
+    return pageLoadError(error);
+  }
   const rows = result.rows as { id: string; name: string; amount_cents: number; currency: string; cadence: string }[];
   const monthly = rows.reduce((sum, row) => sum + Number(row.amount_cents), 0);
   return (

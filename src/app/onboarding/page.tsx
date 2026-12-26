@@ -3,28 +3,29 @@ import { LoadError, loadErrorDetail, loadErrorMessage } from "@/components/LoadE
 
 export const dynamic = "force-dynamic";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ failed?: string }>;
+}) {
   let membership;
-  let createHouseholdAction: ((formData: FormData) => Promise<void>) | undefined;
   try {
     const { getMembership } = await import("@/server/data/households");
     membership = await getMembership();
-    if (!membership) {
-      ({ createHouseholdAction } = await import("@/app/actions"));
-    }
   } catch (error) {
     console.error(error);
     return <LoadError message={loadErrorMessage(error)} detail={loadErrorDetail(error)} />;
   }
   if (membership) redirect("/home");
-  if (!createHouseholdAction) {
-    return <LoadError message="The household form could not be loaded. Reload the page." />;
-  }
+  const params = await searchParams;
 
   return (
     <main className="mx-auto max-w-lg px-5 py-10">
       <h1 className="text-2xl font-semibold">Create your household</h1>
-      <form action={createHouseholdAction} className="mt-6 flex flex-col gap-3">
+      {params.failed ? <p className="mt-3 text-slate-600">The household could not be created. Try again.</p> : null}
+      <form action="/forms" method="post" className="mt-6 flex flex-col gap-3">
+        <input type="hidden" name="intent" value="create-household" />
+        <input type="hidden" name="back" value="/onboarding" />
         <label className="flex flex-col gap-1">
           Household name
           <input name="name" required className="rounded-lg border border-[#e4e6ea] px-3" />

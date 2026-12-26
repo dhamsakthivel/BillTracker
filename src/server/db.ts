@@ -58,6 +58,9 @@ async function query(text: string, params: unknown[]): Promise<QueryResult> {
 function pool(url: string) {
   if (!cache.dbPool || cache.dbPoolUrl !== url) {
     cache.dbPool = new pg.Pool({ connectionString: url, max: 5 });
+    cache.dbPool.on("error", (error) => {
+      console.error(error);
+    });
     cache.dbPoolUrl = url;
   }
   return cache.dbPool;

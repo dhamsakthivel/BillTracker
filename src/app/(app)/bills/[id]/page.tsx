@@ -1,11 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import {
-  assignAction,
-  dismissAction,
-  markPaidAction,
-  undoPaidAction,
-  updateBillAction,
-} from "@/app/actions";
+import { pageLoadError } from "@/server/page-error";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDue, todayInZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -19,12 +13,19 @@ export default async function BillPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ paid?: string }>;
 }) {
-  const membership = await getMembership();
-  if (!membership) redirect("/onboarding");
   const { id } = await params;
-  const bill = await getBill(id);
-  if (!bill) notFound();
-  const members = await listMembers();
+  let membership;
+  let bill;
+  let members;
+  try {
+    membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    bill = await getBill(id);
+    if (!bill) notFound();
+    members = await listMembers();
+  } catch (error) {
+    return pageLoadError(error);
+  }
   const today = todayInZone(membership.timezone);
   const query = await searchParams;
   const amount = bill.amount_due_cents === null ? "" : (Number(bill.amount_due_cents) / 100).toFixed(2);
@@ -51,24 +52,32 @@ export default async function BillPage({
       ) : null}
       <p className="mt-3 text-sm text-slate-600">Pay on the biller&apos;s own website.</p>
       {query.paid ? (
-        <form action={undoPaidAction} className="mt-4 rounded-lg bg-emerald-50 px-3 py-2">
+        <form action="/forms" method="post" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2">
+          <input type="hidden" name="intent" value="undo-paid" />
+          <input type="hidden" name="back" value={`/bills/${bill.id}`} />
           <input type="hidden" name="id" value={bill.id} />
           Marked paid. <button className="underline">Undo</button>
         </form>
       ) : null}
       <div className="mt-4 flex flex-wrap gap-2">
         {bill.payment_state === "confirmed" || bill.payment_state === "matched" || bill.needs_review || bill.amount_due_cents === null || !bill.due_on ? null : (
-          <form action={markPaidAction}>
+          <form action="/forms" method="post">
+            <input type="hidden" name="intent" value="mark-paid" />
+            <input type="hidden" name="back" value={`/bills/${bill.id}`} />
             <input type="hidden" name="id" value={bill.id} />
             <button className="rounded-lg bg-[#0b5d63] px-3 text-white">Mark paid</button>
           </form>
         )}
-        <form action={dismissAction}>
+        <form action="/forms" method="post">
+          <input type="hidden" name="intent" value="dismiss" />
+          <input type="hidden" name="back" value={`/bills/${bill.id}`} />
           <input type="hidden" name="id" value={bill.id} />
           <button className="rounded-lg border border-[#e4e6ea] px-3">Not a bill</button>
         </form>
       </div>
-      <form action={assignAction} className="mt-6 flex flex-col gap-2">
+      <form action="/forms" method="post" className="mt-6 flex flex-col gap-2">
+        <input type="hidden" name="intent" value="assign" />
+        <input type="hidden" name="back" value={`/bills/${bill.id}`} />
         <input type="hidden" name="id" value={bill.id} />
         <label className="flex flex-col gap-1">
           Owner
@@ -83,7 +92,9 @@ export default async function BillPage({
         </label>
         <button className="rounded-lg border border-[#e4e6ea] px-3">Save owner</button>
       </form>
-      <form action={updateBillAction} className="mt-6 flex flex-col gap-3">
+      <form action="/forms" method="post" className="mt-6 flex flex-col gap-3">
+        <input type="hidden" name="intent" value="update-bill" />
+        <input type="hidden" name="back" value={`/bills/${bill.id}`} />
         <input type="hidden" name="id" value={bill.id} />
         <h2 className="font-semibold">Edit</h2>
         <label className="flex flex-col gap-1">

@@ -1,13 +1,18 @@
 import { redirect } from "next/navigation";
-import { confirmReviewAction, dismissAction } from "@/app/actions";
+import { pageLoadError } from "@/server/page-error";
 import { listBills } from "@/server/data/bills";
 import { getMembership } from "@/server/data/households";
 import Link from "next/link";
 
 export default async function ReviewPage() {
-  const membership = await getMembership();
-  if (!membership) redirect("/onboarding");
-  const bills = (await listBills()).filter((bill) => bill.needs_review);
+  let bills;
+  try {
+    const membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    bills = (await listBills()).filter((bill) => bill.needs_review);
+  } catch (error) {
+    return pageLoadError(error);
+  }
   const bill = bills[0];
   if (!bill) {
     return <p>No bills need review.</p>;
@@ -38,7 +43,9 @@ export default async function ReviewPage() {
       ) : null}
       <div className="mt-5 flex flex-wrap gap-2">
         {bill.amount_due_cents !== null && bill.due_on ? (
-          <form action={confirmReviewAction}>
+          <form action="/forms" method="post">
+            <input type="hidden" name="intent" value="confirm-review" />
+            <input type="hidden" name="back" value="/review" />
             <input type="hidden" name="id" value={bill.id} />
             <button className="rounded-lg bg-[#0b5d63] px-3 text-white">Looks right</button>
           </form>
@@ -46,7 +53,9 @@ export default async function ReviewPage() {
         <Link href={`/bills/${bill.id}`} className="inline-flex items-center rounded-lg border border-[#e4e6ea] px-3">
           Fix
         </Link>
-        <form action={dismissAction}>
+        <form action="/forms" method="post">
+          <input type="hidden" name="intent" value="dismiss" />
+          <input type="hidden" name="back" value="/review" />
           <input type="hidden" name="id" value={bill.id} />
           <button className="rounded-lg border border-[#e4e6ea] px-3">Not a bill</button>
         </form>

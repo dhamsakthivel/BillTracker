@@ -10,8 +10,6 @@ export default async function HomePage() {
   let membership;
   let bills;
   let subs;
-  let markPaidAction: (formData: FormData) => Promise<void>;
-  let sampleAction: () => Promise<void>;
   try {
     const { getMembership } = await import("@/server/data/households");
     membership = await getMembership();
@@ -23,7 +21,6 @@ export default async function HomePage() {
       "select amount_cents, currency from public.subscriptions where household_id = $1 and state = 'active'",
       [membership.id],
     );
-    ({ markPaidAction, sampleAction } = await import("@/app/actions"));
   } catch (error) {
     if (isNextRedirect(error)) throw error;
     console.error(error);
@@ -55,7 +52,9 @@ export default async function HomePage() {
       {bills.length === 0 ? (
         <div className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
           <p>No bills yet. Forward one to see it here.</p>
-          <form action={sampleAction} className="mt-3">
+          <form action="/forms" method="post" className="mt-3">
+            <input type="hidden" name="intent" value="sample" />
+            <input type="hidden" name="back" value="/home" />
             <button className="rounded-lg border border-[#e4e6ea] px-3">Load sample bills</button>
           </form>
         </div>
@@ -73,7 +72,9 @@ export default async function HomePage() {
                 <StatusBadge bill={toStatus(bill)} today={today} />
               </div>
               {billLabel(toStatus(bill), today) !== "Paid" && !bill.needs_review && bill.amount_due_cents !== null && bill.due_on ? (
-                <form action={markPaidAction}>
+                <form action="/forms" method="post">
+                  <input type="hidden" name="intent" value="mark-paid" />
+                  <input type="hidden" name="back" value="/home" />
                   <input type="hidden" name="id" value={bill.id} />
                   <button className="rounded-lg bg-[#0b5d63] px-3 text-white">Mark paid</button>
                 </form>

@@ -4,6 +4,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { formatDue, todayInZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { billLabel } from "@/lib/status";
+import { pageLoadError } from "@/server/page-error";
 import { listBills } from "@/server/data/bills";
 import { getMembership } from "@/server/data/households";
 
@@ -12,11 +13,17 @@ export default async function BillsPage({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
-  const membership = await getMembership();
-  if (!membership) redirect("/onboarding");
+  let membership;
+  let bills;
+  try {
+    membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    bills = await listBills();
+  } catch (error) {
+    return pageLoadError(error);
+  }
   const { tab = "pay" } = await searchParams;
   const today = todayInZone(membership.timezone);
-  const bills = await listBills();
   const shown = bills.filter((bill) => {
     const label = billLabel(
       {
