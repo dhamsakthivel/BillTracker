@@ -1,0 +1,87 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { StatusBadge } from "@/components/StatusBadge";
+import { formatDue, todayInZone } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
+import { billLabel } from "@/lib/status";
+import { listBills } from "@/server/data/bills";
+import { getMembership } from "@/server/data/households";
+
+export default async function BillsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const membership = await getMembership();
+  if (!membership) redirect("/onboarding");
+  const { tab = "pay" } = await searchParams;
+  const today = todayInZone(membership.timezone);
+  const bills = await listBills();
+  const shown = bills.filter((bill) => {
+    const label = billLabel(
+      {
+        paymentState: bill.payment_state,
+        needsReview: bill.needs_review,
+        autopay: bill.autopay,
+        dueOn: bill.due_on,
+        dismissedAt: bill.dismissed_at,
+      },
+      today,
+    );
+    if (tab === "review") return bill.needs_review;
+    if (tab === "paid") return label === "Paid";
+    return label !== "Paid" && !bill.needs_review;
+  });
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Bills</h1>
+        <Link href="/bills/new" className="rounded-lg bg-[#0b5d63] px-3 text-white">
+          Add
+        </Link>
+      </div>
+      <div className="mt-4 flex gap-2">
+        {[
+          ["pay", "To pay"],
+          ["review", "Needs review"],
+          ["paid", "Paid"],
+        ].map(([key, label]) => (
+          <Link
+            key={key}
+            href={`/bills?tab=${key}`}
+            className={`rounded-lg border px-3 ${tab === key ? "border-[#0b5d63] text-[#0b5d63]" : "border-[#e4e6ea]"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </div>
+      {shown.length === 0 ? (
+        <p className="mt-6 text-slate-600">Nothing due in the next 30 days.</p>
+      ) : (
+        <ul className="mt-4 divide-y divide-[#e4e6ea] rounded-lg border border-[#e4e6ea]">
+          {shown.map((bill) => (
+            <li key={bill.id} className="px-3 py-3">
+              <Link href={`/bills/${bill.id}`} className="font-medium">
+                {bill.biller_name}
+              </Link>
+              <p className="tabular text-sm text-slate-600">
+                {formatMoney(bill.amount_due_cents === null ? null : Number(bill.amount_due_cents), bill.currency)} · {formatDue(bill.due_on)}
+              </p>
+              <StatusBadge
+                today={today}
+                bill={{
+                  paymentState: bill.payment_state,
+                  needsReview: bill.needs_review,
+                  autopay: bill.autopay,
+                  dueOn: bill.due_on,
+                  dismissedAt: bill.dismissed_at,
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

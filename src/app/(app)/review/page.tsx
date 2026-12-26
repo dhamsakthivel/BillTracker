@@ -1,0 +1,56 @@
+import { redirect } from "next/navigation";
+import { confirmReviewAction, dismissAction } from "@/app/actions";
+import { listBills } from "@/server/data/bills";
+import { getMembership } from "@/server/data/households";
+import Link from "next/link";
+
+export default async function ReviewPage() {
+  const membership = await getMembership();
+  if (!membership) redirect("/onboarding");
+  const bills = (await listBills()).filter((bill) => bill.needs_review);
+  const bill = bills[0];
+  if (!bill) {
+    return <p>No bills need review.</p>;
+  }
+  return (
+    <div className="mx-auto max-w-lg">
+      <h1 className="text-2xl font-semibold">Needs review</h1>
+      <p className="mt-2 text-sm text-slate-600">We couldn&apos;t confirm who sent this. Check it before you pay.</p>
+      <blockquote className="mt-4 rounded-lg border border-[#e4e6ea] px-3 py-3">
+        {bill.source_quote ?? bill.review_reason ?? "No quote was saved."}
+      </blockquote>
+      <dl className="mt-4 grid gap-2">
+        <div>
+          <dt className="text-sm text-slate-500">Biller</dt>
+          <dd>{bill.biller_name}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-slate-500">Amount</dt>
+          <dd>{bill.amount_due_cents === null ? "Amount needed" : (Number(bill.amount_due_cents) / 100).toFixed(2)}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-slate-500">Due</dt>
+          <dd>{bill.due_on ?? "Date needed"}</dd>
+        </div>
+      </dl>
+      {bill.amount_due_cents === null || !bill.due_on ? (
+        <p className="mt-4 text-sm">Add the amount and due date before confirming.</p>
+      ) : null}
+      <div className="mt-5 flex flex-wrap gap-2">
+        {bill.amount_due_cents !== null && bill.due_on ? (
+          <form action={confirmReviewAction}>
+            <input type="hidden" name="id" value={bill.id} />
+            <button className="rounded-lg bg-[#0b5d63] px-3 text-white">Looks right</button>
+          </form>
+        ) : null}
+        <Link href={`/bills/${bill.id}`} className="inline-flex items-center rounded-lg border border-[#e4e6ea] px-3">
+          Fix
+        </Link>
+        <form action={dismissAction}>
+          <input type="hidden" name="id" value={bill.id} />
+          <button className="rounded-lg border border-[#e4e6ea] px-3">Not a bill</button>
+        </form>
+      </div>
+    </div>
+  );
+}
