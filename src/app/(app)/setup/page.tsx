@@ -49,7 +49,7 @@ export default async function SetupPage() {
       ) : (
         <p className="mt-6 text-slate-600">Waiting for your first email.</p>
       )}
-      {process.env.BILLTRACKER_DEV_AUTH === "1" ? (
+      {(process.env.CURSOR_APP_ID?.trim() ?? "") === "" ? (
         <form action={devConfirmAction} className="mt-4">
           <button className="rounded-lg border border-[#e4e6ea] px-3">Show a sample confirmation</button>
         </form>

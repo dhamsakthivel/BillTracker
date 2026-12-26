@@ -15,10 +15,10 @@ export async function getMembership() {
     `select h.id, h.name, h.timezone, m.role
      from public.household_members m
      join public.households h on h.id = m.household_id
-     where m.user_id = $1
+     where m.user_id = $1 and h.stage = $2
      order by h.created_at
      limit 1`,
-    [user.id],
+    [user.id, user.stage],
   );
   return result.rows[0] as { id: string; name: string; timezone: string; role: string } | undefined;
 }
@@ -36,24 +36,25 @@ export async function createHousehold(input: unknown) {
   try {
     await client.query("begin");
     const household = await client.query(
-      "insert into public.households (name, timezone) values ($1, $2) returning id, name, timezone",
-      [data.name, data.timezone],
+      "insert into public.households (name, timezone, stage) values ($1, $2, $3) returning id, name, timezone",
+      [data.name, data.timezone, user.stage],
     );
+    const created = household.rows[0] as { id: string; name: string; timezone: string };
     await client.query(
-      "insert into public.household_members (household_id, user_id, role) values ($1, $2, 'owner')",
-      [household.rows[0].id, user.id],
+      "insert into public.household_members (household_id, user_id, email, role) values ($1, $2, $3, 'owner')",
+      [created.id, user.id, user.email],
     );
     const localPart = inboundLocalPart();
     await client.query(
       "insert into public.inbound_addresses (household_id, local_part) values ($1, $2)",
-      [household.rows[0].id, localPart],
+      [created.id, localPart],
     );
     await client.query(
       "insert into public.audit_log (household_id, actor_id, action, entity, entity_id) values ($1, $2, 'create', 'household', $1)",
-      [household.rows[0].id, user.id],
+      [created.id, user.id],
     );
     await client.query("commit");
-    return { ...household.rows[0], localPart };
+    return { ...created, localPart };
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -65,11 +66,10 @@ export async function createHousehold(input: unknown) {
 export async function listMembers() {
   const household = await requireHousehold();
   const result = await db().query(
-    `select u.id, u.email, m.role
-     from public.household_members m
-     join public.app_users u on u.id = m.user_id
-     where m.household_id = $1
-     order by m.role, u.email`,
+    `select user_id as id, email, role
+     from public.household_members
+     where household_id = $1
+     order by role, email`,
     [household.id],
   );
   return result.rows as { id: string; email: string; role: string }[];
@@ -92,19 +92,22 @@ export async function inviteMember(email: string) {
 export async function acceptInvite(token: string) {
   const user = await requireUser();
   const invite = await db().query(
-    `select id, household_id, email from public.invites
-     where token_hash = $1 and accepted_at is null and expires_at > now()`,
-    [hashToken(token)],
+    `select i.id, i.household_id, i.email
+     from public.invites i
+     join public.households h on h.id = i.household_id
+     where i.token_hash = $1 and i.accepted_at is null and i.expires_at > now() and h.stage = $2`,
+    [hashToken(token), user.stage],
   );
-  if (!invite.rowCount) throw new Error("This invite is no longer valid");
-  if (invite.rows[0].email !== user.email) throw new Error("Sign in with the invited email");
+  const row = invite.rows[0] as { id: string; household_id: string; email: string } | undefined;
+  if (!row) throw new Error("This invite is no longer valid");
+  if (row.email !== user.email) throw new Error("Open the app with the invited email");
   await db().query(
-    `insert into public.household_members (household_id, user_id, role)
-     values ($1, $2, 'member')
+    `insert into public.household_members (household_id, user_id, email, role)
+     values ($1, $2, $3, 'member')
      on conflict do nothing`,
-    [invite.rows[0].household_id, user.id],
+    [row.household_id, user.id, user.email],
   );
-  await db().query("update public.invites set accepted_at = now() where id = $1", [invite.rows[0].id]);
+  await db().query("update public.invites set accepted_at = now() where id = $1", [row.id]);
 }
 
 export async function activeAddress() {

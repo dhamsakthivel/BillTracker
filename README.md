@@ -5,18 +5,15 @@ Household bill tracker. Version 2 uses Gmail forwarding to a private address.
 ## Run locally
 
 1. Use Node.js 24.
-2. Start Postgres and create database `billtracker`.
-3. Copy `.env.example` to `.env.local`.
-4. `npm install`
-5. `npm run db:migrate`
-6. `npm run dev`
+2. `npm install`
+3. `npm run dev`
 
-Sign in with any email. In local development the code is shown on the sign-in screen.
+Local development uses a simulated viewer, `dev@example.com`. The published app uses Grok Build sign-in.
 
 ## Checks
 
 - `npm test`
-- `npm run db:rls`
+- `npm run db:rls` (needs `DATABASE_URL` and `npm run db:migrate`)
 - `npm run typecheck`
 - `npm run build`
 

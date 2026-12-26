@@ -9,5 +9,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/home/:path*", "/bills/:path*", "/review/:path*", "/settings/:path*", "/setup/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

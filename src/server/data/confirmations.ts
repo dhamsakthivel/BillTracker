@@ -12,10 +12,25 @@ export async function openConfirmation() {
      order by created_at desc limit 1`,
     [household.id],
   );
-  return result.rows[0] as { confirm_url: string; confirmation_code: string | null } | undefined;
+  const row = result.rows[0] as { confirm_url: string; confirmation_code: string | null } | undefined;
+  if (!row) return undefined;
+  const confirmUrl = safeConfirmUrl(row.confirm_url);
+  if (!confirmUrl) return undefined;
+  return { confirm_url: confirmUrl, confirmation_code: row.confirmation_code };
+}
+
+export function safeConfirmUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.hostname !== "mail-settings.google.com") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
 }
 
 export async function saveDevConfirmation() {
+  if ((process.env.CURSOR_APP_ID?.trim() ?? "") !== "") throw new Error("Not available");
   const household = await requireHousehold();
   if (household.role !== "owner") throw new Error("Only the owner can confirm forwarding");
   await db().query(

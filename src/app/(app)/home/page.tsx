@@ -26,7 +26,7 @@ export default async function HomePage() {
     [membership.id],
   );
   const subTotals = totalsByCurrency(
-    subs.rows.map((row) => ({ amount_due_cents: Number(row.amount_cents), currency: row.currency })),
+    subs.rows.map((row) => ({ amount_due_cents: Number(row.amount_cents), currency: String(row.currency) })),
   );
 
   return (

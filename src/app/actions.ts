@@ -2,7 +2,6 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requestSignInCode, signOut, verifySignInCode } from "@/server/auth";
 import { acceptInvite, createHousehold, inviteMember, replaceAddress } from "@/server/data/households";
 import {
   addBill,
@@ -15,26 +14,6 @@ import {
   updateBill,
 } from "@/server/data/bills";
 import { saveDevConfirmation } from "@/server/data/confirmations";
-
-export async function sendCodeAction(formData: FormData) {
-  const email = String(formData.get("email") ?? "");
-  const result = await requestSignInCode(email);
-  const show = process.env.BILLTRACKER_DEV_AUTH === "1" ? result.code : "";
-  redirect(`/sign-in?email=${encodeURIComponent(result.email)}&sent=1${show ? `&dev=${show}` : ""}`);
-}
-
-export async function verifyCodeAction(formData: FormData) {
-  const email = String(formData.get("email") ?? "");
-  const code = String(formData.get("code") ?? "");
-  const user = await verifySignInCode(email, code);
-  if (!user) redirect(`/sign-in?email=${encodeURIComponent(email)}&error=1`);
-  redirect("/home");
-}
-
-export async function signOutAction() {
-  await signOut();
-  redirect("/sign-in");
-}
 
 export async function createHouseholdAction(formData: FormData) {
   await createHousehold({

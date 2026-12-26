@@ -83,7 +83,7 @@ export async function addBill(input: unknown) {
     "insert into public.audit_log (household_id, actor_id, action, entity, entity_id) values ($1, $2, 'create', 'bill', $3)",
     [household.id, user.id, result.rows[0].id],
   );
-  return result.rows[0].id as string;
+  return String(result.rows[0].id);
 }
 
 export async function updateBill(id: string, input: unknown) {

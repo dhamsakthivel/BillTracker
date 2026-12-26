@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { acceptInviteAction, inviteAction, signOutAction } from "@/app/actions";
+import { acceptInviteAction, inviteAction } from "@/app/actions";
 import { getMembership, listMembers } from "@/server/data/households";
 
 export default async function SettingsPage({
@@ -33,8 +34,10 @@ export default async function SettingsPage({
       ) : null}
       {params.invite ? (
         <p className="mt-3 break-all rounded-lg bg-slate-50 px-3 py-2 text-sm">
-          Invite for {params.invited}. They sign in with that email, then open this link:
-          <span className="mt-1 block">/invite?token={params.invite}</span>
+          Invite for {params.invited}. They open the app with that email, then open this link:
+          <Link className="mt-1 block underline" href={`/invite?token=${encodeURIComponent(params.invite)}`}>
+            /invite?token={params.invite}
+          </Link>
         </p>
       ) : null}
       <form action={acceptInviteAction} className="mt-6 flex flex-col gap-2">
@@ -43,9 +46,6 @@ export default async function SettingsPage({
           <input name="token" className="rounded-lg border border-[#e4e6ea] px-3" />
         </label>
         <button className="rounded-lg border border-[#e4e6ea] px-3">Join household</button>
-      </form>
-      <form action={signOutAction} className="mt-8">
-        <button className="text-slate-600">Sign out</button>
       </form>
     </div>
   );

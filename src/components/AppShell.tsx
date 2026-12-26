@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { signOutAction } from "@/app/actions";
 
 const links = [
   ["Home", "/home"],
@@ -37,9 +36,6 @@ export function AppShell({
             Statements
           </Link>
         </nav>
-        <form action={signOutAction} className="mt-8">
-          <button className="text-sm text-slate-600">Sign out</button>
-        </form>
       </aside>
       <main className="px-4 pb-24 pt-5 md:px-8 md:pb-8">{children}</main>
       <nav className="fixed inset-x-0 bottom-0 grid grid-cols-5 border-t border-[#e4e6ea] bg-white md:hidden">

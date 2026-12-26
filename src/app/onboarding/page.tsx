@@ -1,11 +1,10 @@
 import { redirect } from "next/navigation";
 import { createHouseholdAction } from "@/app/actions";
-import { getUser } from "@/server/auth";
 import { getMembership } from "@/server/data/households";
 
+export const dynamic = "force-dynamic";
+
 export default async function OnboardingPage() {
-  const user = await getUser();
-  if (!user) redirect("/sign-in");
   const membership = await getMembership();
   if (membership) redirect("/home");
 
