@@ -1,18 +1,25 @@
 import { redirect } from "next/navigation";
-import { createHouseholdAction } from "@/app/actions";
-import { LoadError, loadErrorMessage } from "@/components/LoadError";
-import { getMembership } from "@/server/data/households";
+import { LoadError, loadErrorDetail, loadErrorMessage } from "@/components/LoadError";
 
 export const dynamic = "force-dynamic";
 
 export default async function OnboardingPage() {
   let membership;
+  let createHouseholdAction: ((formData: FormData) => Promise<void>) | undefined;
   try {
+    const { getMembership } = await import("@/server/data/households");
     membership = await getMembership();
+    if (!membership) {
+      ({ createHouseholdAction } = await import("@/app/actions"));
+    }
   } catch (error) {
-    return <LoadError message={loadErrorMessage(error)} />;
+    console.error(error);
+    return <LoadError message={loadErrorMessage(error)} detail={loadErrorDetail(error)} />;
   }
   if (membership) redirect("/home");
+  if (!createHouseholdAction) {
+    return <LoadError message="The household form could not be loaded. Reload the page." />;
+  }
 
   return (
     <main className="mx-auto max-w-lg px-5 py-10">

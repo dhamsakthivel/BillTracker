@@ -1,28 +1,33 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { markPaidAction, sampleAction } from "@/app/actions";
-import { LoadError, loadErrorMessage } from "@/components/LoadError";
+import { LoadError, loadErrorDetail, loadErrorMessage } from "@/components/LoadError";
 import { StatusBadge } from "@/components/StatusBadge";
 import { todayInZone, formatDue } from "@/lib/dates";
 import { formatMoney, totalsByCurrency } from "@/lib/money";
 import { billLabel } from "@/lib/status";
-import { getMembership } from "@/server/data/households";
-import { listBills } from "@/server/data/bills";
-import { db } from "@/server/db";
 
 export default async function HomePage() {
   let membership;
-  try {
-    membership = await getMembership();
-  } catch (error) {
-    return <LoadError message={loadErrorMessage(error)} />;
-  }
-  if (!membership) redirect("/onboarding");
   let bills;
+  let subs;
+  let markPaidAction: (formData: FormData) => Promise<void>;
+  let sampleAction: () => Promise<void>;
   try {
+    const { getMembership } = await import("@/server/data/households");
+    membership = await getMembership();
+    if (!membership) redirect("/onboarding");
+    const { listBills } = await import("@/server/data/bills");
     bills = await listBills();
+    const { db } = await import("@/server/db");
+    subs = await db().query(
+      "select amount_cents, currency from public.subscriptions where household_id = $1 and state = 'active'",
+      [membership.id],
+    );
+    ({ markPaidAction, sampleAction } = await import("@/app/actions"));
   } catch (error) {
-    return <LoadError message={loadErrorMessage(error)} />;
+    if (isNextRedirect(error)) throw error;
+    console.error(error);
+    return <LoadError message={loadErrorMessage(error)} detail={loadErrorDetail(error)} />;
   }
   const today = todayInZone(membership.timezone);
   const open = bills.filter((bill) => billLabel(toStatus(bill), today) !== "Paid");
@@ -32,10 +37,6 @@ export default async function HomePage() {
     return bill.due_on <= addDays(today, 30);
   });
   const totals = totalsByCurrency(soon);
-  const subs = await db().query(
-    "select amount_cents, currency from public.subscriptions where household_id = $1 and state = 'active'",
-    [membership.id],
-  );
   const subTotals = totalsByCurrency(
     subs.rows.map((row) => ({ amount_due_cents: Number(row.amount_cents), currency: String(row.currency) })),
   );
@@ -112,4 +113,8 @@ function toStatus(bill: {
 function addDays(iso: string, days: number) {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function isNextRedirect(error: unknown) {
+  return typeof error === "object" && error !== null && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT");
 }
