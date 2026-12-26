@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env*.local
+coverage
+playwright-report
+test-results
+*.log
+*.tsbuildinfo
+.pglite/
+.DS_Store
