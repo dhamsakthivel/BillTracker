@@ -1,5 +1,4 @@
 import "server-only";
-import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { INIT_MIGRATION, INIT_SQL } from "./schema";
 
@@ -12,7 +11,7 @@ const published = () => (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
 const cache = globalThis as unknown as {
   dbPool?: pg.Pool;
   dbPoolUrl?: string;
-  dbLocal?: Promise<PGlite>;
+  dbLocal?: Promise<import("@electric-sql/pglite").PGlite>;
   dbSchema?: Promise<void>;
 };
 
@@ -96,12 +95,15 @@ async function applyPostgresMigrations(url: string) {
     await client.query(
       "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
     );
-    const done = new Set((await client.query("select name from schema_migrations")).rows.map((row) => row.name));
-    if (!done.has(INIT_MIGRATION)) {
+    const existing = await client.query("select to_regclass('public.households') as households");
+    if (!existing.rows[0]?.households) {
       await client.query("begin");
       try {
         await client.query(INIT_SQL);
-        await client.query("insert into schema_migrations (name) values ($1)", [INIT_MIGRATION]);
+        await client.query(
+          "insert into schema_migrations (name) values ($1) on conflict (name) do nothing",
+          [INIT_MIGRATION],
+        );
         await client.query("commit");
       } catch (error) {
         await client.query("rollback");
@@ -130,17 +132,12 @@ async function localDb() {
 }
 
 async function startLocal() {
+  const { PGlite } = await import("@electric-sql/pglite");
   const local = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
   try {
-    await local.exec("create table if not exists schema_migrations (name text primary key)");
-    const done = new Set(
-      (await local.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name),
-    );
-    if (!done.has(INIT_MIGRATION)) {
-      await local.transaction(async (tx) => {
-        await tx.exec(INIT_SQL);
-        await tx.query("insert into schema_migrations (name) values ($1)", [INIT_MIGRATION]);
-      });
+    const existing = await local.query<{ households: string | null }>("select to_regclass('public.households') as households");
+    if (!existing.rows[0]?.households) {
+      await local.exec(INIT_SQL);
     }
     return local;
   } catch (error) {
