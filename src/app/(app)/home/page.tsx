@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { todayInZone, formatDue } from "@/lib/dates";
 import { formatMoney, totalsByCurrency } from "@/lib/money";
 import { billLabel } from "@/lib/status";
+import { summarizeMonth } from "@/lib/summary";
 
 export default async function HomePage() {
   let membership;
@@ -35,13 +36,21 @@ export default async function HomePage() {
     return <LoadError message={loadErrorMessage(error)} detail={loadErrorDetail(error)} />;
   }
   const today = todayInZone(membership.timezone);
+  const summary = summarizeMonth(
+    bills.map((bill) => ({
+      ...toStatus(bill),
+      amountDueCents: bill.amount_due_cents === null ? null : Number(bill.amount_due_cents),
+      currency: bill.currency,
+      confirmedAt: bill.confirmed_at,
+    })),
+    today,
+    membership.timezone,
+  );
   const open = bills.filter((bill) => billLabel(toStatus(bill), today) !== "Paid");
-  const reviewCount = bills.filter((bill) => bill.needs_review).length;
   const soon = open.filter((bill) => {
     if (!bill.due_on) return true;
     return bill.due_on <= addDays(today, 30);
   });
-  const totals = totalsByCurrency(soon);
   const subTotals = totalsByCurrency(
     subs.rows.map((row) => ({ amount_due_cents: Number(row.amount_cents), currency: String(row.currency) })),
   );
@@ -49,15 +58,68 @@ export default async function HomePage() {
   return (
     <div className="mx-auto max-w-3xl">
       {mailError ? <p className="mb-4 text-slate-600">Could not check for new mail. {mailError}</p> : null}
-      {reviewCount > 0 ? (
-        <Link href="/review" className="mb-4 block rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-violet-900">
-          {reviewCount === 1 ? "1 bill needs review" : `${reviewCount} bills need review`}
-        </Link>
-      ) : null}
-      <p className="text-sm text-slate-500">Not yet confirmed, next 30 days</p>
-      <p className="tabular mt-1 text-[40px] font-semibold leading-none">
-        {totals.length === 0 ? "Nothing due" : totals.map((total) => formatMoney(total.cents, total.currency)).join(" · ")}
-      </p>
+      <section className="rounded-2xl border border-[#e4e6ea] bg-[#f7f6f2] p-5">
+        <p className="text-sm font-medium text-[#0b5d63]">Household check</p>
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{summary.monthLabel}</h1>
+          <p className="text-sm text-slate-600">A bill stays open until someone marks it paid.</p>
+        </div>
+        <div className="mt-5 border-l-4 border-[#0b5d63] pl-4">
+          <p className="text-sm text-slate-600">Still to confirm</p>
+          <p className="tabular mt-1 text-[40px] font-semibold leading-none">
+            {summary.stillToConfirm.length === 0
+              ? "Nothing to confirm"
+              : summary.stillToConfirm.map((total) => formatMoney(total.cents, total.currency)).join(" · ")}
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            {summary.stillToConfirmCount === 1
+              ? "1 bill has an amount and is still open."
+              : `${summary.stillToConfirmCount} bills have an amount and are still open.`}
+          </p>
+        </div>
+        <ol className="mt-5 grid gap-2 sm:grid-cols-3">
+          <li>
+            <Link href="/review" className="block rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
+              <span className="text-sm text-slate-600">Needs review</span>
+              <span className="tabular mt-1 block text-2xl font-semibold">{summary.reviewCount}</span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/bills" className="block rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
+              <span className="text-sm text-slate-600">Past due, not confirmed</span>
+              <span className="tabular mt-1 block text-2xl font-semibold">{summary.pastDueCount}</span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/bills" className="block rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
+              <span className="text-sm text-slate-600">Due this week</span>
+              <span className="tabular mt-1 block text-2xl font-semibold">{summary.dueThisWeekCount}</span>
+            </Link>
+          </li>
+        </ol>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div className="rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
+            <p className="text-sm text-slate-600">Confirmed this month</p>
+            <p className="tabular mt-1 text-xl font-semibold">
+              {summary.confirmedThisMonth.length === 0
+                ? formatMoney(0, "CAD")
+                : summary.confirmedThisMonth.map((total) => formatMoney(total.cents, total.currency)).join(" · ")}
+            </p>
+            <p className="text-sm text-slate-600">
+              {summary.confirmedCount === 1 ? "1 bill marked paid" : `${summary.confirmedCount} bills marked paid`}
+            </p>
+          </div>
+          <Link href="/subscriptions" className="rounded-xl border border-[#e4e6ea] bg-white px-3 py-3">
+            <p className="text-sm text-slate-600">Subscriptions</p>
+            <p className="tabular mt-1 text-xl font-semibold">
+              {subTotals.length === 0
+                ? formatMoney(0, "CAD")
+                : subTotals.map((total) => formatMoney(total.cents, total.currency)).join(" · ")}
+            </p>
+            <p className="text-sm text-slate-600">Listed amounts, not a payment.</p>
+          </Link>
+        </div>
+      </section>
       {bills.length === 0 ? (
         <div className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
           <p>No bills yet. Forward one to see it here.</p>
@@ -68,38 +130,37 @@ export default async function HomePage() {
           </form>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-[#e4e6ea] rounded-lg border border-[#e4e6ea]">
-          {soon.map((bill) => (
-            <li key={bill.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
-              <div>
-                <Link href={`/bills/${bill.id}`} className="font-medium">
-                  {bill.biller_name}
-                </Link>
-                <p className="tabular text-sm text-slate-600">
-                  {formatMoney(bill.amount_due_cents === null ? null : Number(bill.amount_due_cents), bill.currency)} · {formatDue(bill.due_on)}
-                </p>
-                <StatusBadge bill={toStatus(bill)} today={today} />
-              </div>
-              {billLabel(toStatus(bill), today) !== "Paid" && !bill.needs_review && bill.amount_due_cents !== null && bill.due_on ? (
-                <form action="/forms" method="post">
-                  <input type="hidden" name="intent" value="mark-paid" />
-                  <input type="hidden" name="back" value="/home" />
-                  <input type="hidden" name="id" value={bill.id} />
-                  <button className="rounded-lg bg-[#0b5d63] px-3 text-white">Mark paid</button>
-                </form>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <section className="mt-8">
+          <h2 className="font-semibold">Still open</h2>
+          {soon.length === 0 ? (
+            <p className="mt-3 text-slate-600">No open bills in the next 30 days.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-[#e4e6ea] rounded-lg border border-[#e4e6ea]">
+              {soon.map((bill) => (
+                <li key={bill.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
+                  <div>
+                    <Link href={`/bills/${bill.id}`} className="font-medium">
+                      {bill.biller_name}
+                    </Link>
+                    <p className="tabular text-sm text-slate-600">
+                      {formatMoney(bill.amount_due_cents === null ? null : Number(bill.amount_due_cents), bill.currency)} · {formatDue(bill.due_on)}
+                    </p>
+                    <StatusBadge bill={toStatus(bill)} today={today} />
+                  </div>
+                  {billLabel(toStatus(bill), today) !== "Paid" && !bill.needs_review && bill.amount_due_cents !== null && bill.due_on ? (
+                    <form action="/forms" method="post">
+                      <input type="hidden" name="intent" value="mark-paid" />
+                      <input type="hidden" name="back" value="/home" />
+                      <input type="hidden" name="id" value={bill.id} />
+                      <button className="rounded-lg bg-[#0b5d63] px-3 text-white">Mark paid</button>
+                    </form>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
-      <section className="mt-8">
-        <h2 className="font-semibold">Subscriptions this month</h2>
-        <p className="tabular mt-1 text-2xl">
-          {subTotals.length === 0
-            ? formatMoney(0, "CAD")
-            : subTotals.map((total) => formatMoney(total.cents, total.currency)).join(" · ")}
-        </p>
-      </section>
     </div>
   );
 }

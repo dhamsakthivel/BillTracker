@@ -17,6 +17,7 @@ export type BillRow = {
   assignee_id: string | null;
   autopay: boolean;
   dismissed_at: string | null;
+  confirmed_at: string | null;
   source: string;
 };
 
@@ -39,7 +40,7 @@ export async function listBills() {
   const household = await requireHousehold();
   const result = await db().query(
     `select id, biller_name, amount_due_cents::int as amount_due_cents, currency, due_on::text, payment_state, needs_review,
-            review_reason, source_quote, assignee_id, autopay, dismissed_at, source
+            review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source
      from public.bills
      where household_id = $1 and dismissed_at is null
      order by due_on nulls first, biller_name`,
@@ -52,7 +53,7 @@ export async function getBill(id: string) {
   const household = await requireHousehold();
   const result = await db().query(
     `select id, biller_name, amount_due_cents::int as amount_due_cents, currency, due_on::text, payment_state, needs_review,
-            review_reason, source_quote, assignee_id, autopay, dismissed_at, source
+            review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source
      from public.bills
      where household_id = $1 and id = $2`,
     [household.id, id],
