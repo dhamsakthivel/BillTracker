@@ -6,22 +6,34 @@ import Link from "next/link";
 
 export default async function ReviewPage() {
   let bills;
+  let mailError = "";
   try {
     const membership = await getMembership();
     if (!membership) redirect("/onboarding");
     const { pollHouseholdMail } = await import("@/server/inbound/poll");
-    await pollHouseholdMail().catch((error: unknown) => console.error(error));
+    try {
+      await pollHouseholdMail();
+    } catch (error) {
+      console.error(error);
+      mailError = error instanceof Error ? error.message : "Could not check for new mail";
+    }
     bills = (await listBills()).filter((bill) => bill.needs_review);
   } catch (error) {
     return pageLoadError(error);
   }
   const bill = bills[0];
   if (!bill) {
-    return <p>No bills need review.</p>;
+    return (
+      <div>
+        {mailError ? <p className="mb-3 text-slate-600">Could not check for new mail. {mailError}</p> : null}
+        <p>No bills need review.</p>
+      </div>
+    );
   }
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-2xl font-semibold">Needs review</h1>
+      {mailError ? <p className="mt-2 text-slate-600">Could not check for new mail. {mailError}</p> : null}
       <p className="mt-2 text-sm text-slate-600">
         {bill.review_reason ?? "We couldn't confirm who sent this. Check it before you pay."}
       </p>

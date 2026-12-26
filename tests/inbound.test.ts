@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   billerName,
+  forwardedBiller,
   dmarcResult,
   extractConfirmCode,
   extractConfirmUrl,
@@ -48,4 +49,11 @@ test("forwarded bills stay in review with a plain reason", () => {
   expect(reviewReason({ handForwarded: false, dmarc: "fail" })).toContain("could not be verified");
   expect(reviewReason({ handForwarded: false, dmarc: "pass" })).toContain("sender is new");
   expect(billerName("Hydro One <bills@hydroone.example>")).toBe("Hydro One");
+  expect(
+    forwardedBiller(
+      "Forwarded message From: Rogers <notifications@rci.rogers.com> Date: Mon, 21 Dec 2026 Subject: your bill is ready",
+      "gmail.com",
+    ),
+  ).toBe("Rogers");
+  expect(matchingLocalParts(["h-one@kiarpi.resend.app", "user@gmail.com"], "kiarpi.resend.app")).toEqual(["h-one"]);
 });

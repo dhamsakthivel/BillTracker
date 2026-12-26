@@ -3,6 +3,7 @@ import { db } from "../db";
 import { safeConfirmUrl } from "../data/confirmations";
 import {
   billerName,
+  forwardedBiller,
   cleanMailText,
   dmarcResult,
   extractConfirmCode,
@@ -99,15 +100,20 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
     `insert into public.bills
       (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, source, needs_review, review_reason, source_quote)
      values ($1, $2, null, 'CAD', null, 'unconfirmed', $3, true, $4, $5)`,
-    [household.id, billerName(mail.from), handForwarded ? "forwarded" : "inbound", reason, quote],
+    [
+      household.id,
+      handForwarded ? forwardedBiller(cleaned, billerName(mail.from)) : billerName(mail.from),
+      handForwarded ? "forwarded" : "inbound",
+      reason,
+      quote,
+    ],
   );
   await mark(mail.id, household.id, "processed", dmarc === "pass" ? "new" : "unverified");
   return "review";
 }
 
 async function findHousehold(mail: ReceivedMail) {
-  const received = matchingLocalParts(mail.received_for ?? []);
-  const locals = received.length > 0 ? received : matchingLocalParts([...(mail.to ?? []), ...(mail.received_for ?? [])]);
+  const locals = matchingLocalParts([...(mail.received_for ?? []), ...(mail.to ?? [])]);
   if (locals.length !== 1) return null;
   const result = await db().query(
     `select household_id from public.inbound_addresses

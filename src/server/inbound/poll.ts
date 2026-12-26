@@ -10,6 +10,12 @@ export function mailConfigured() {
   return (process.env.RESEND_API_KEY?.trim() ?? "") !== "";
 }
 
+export function addressList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+  if (typeof value === "string" && value.trim()) return [value];
+  return [];
+}
+
 export async function pollHouseholdMail(force = false) {
   if (!mailConfigured()) return { checked: false, found: 0 };
   const household = await requireHousehold();
@@ -32,11 +38,21 @@ export async function pollHouseholdMail(force = false) {
 
   let found = 0;
   for (const item of listed.data.data ?? []) {
-    const recipients = [...(item.to ?? []), ...(item.received_for ?? [])];
-    if (recipients.length > 0 && !matchingLocalParts(recipients).includes(localPart)) continue;
     const full = await resend.emails.receiving.get(item.id);
     if (full.error || !full.data) continue;
-    const result = await processReceivedEmail(full.data as ReceivedMail);
+    const mail = full.data as ReceivedMail;
+    const recipients = [
+      ...addressList(mail.to),
+      ...addressList(mail.received_for),
+      ...addressList(item.to),
+      ...addressList("received_for" in item ? item.received_for : []),
+    ];
+    if (recipients.length > 0 && !matchingLocalParts(recipients).includes(localPart)) continue;
+    const result = await processReceivedEmail({
+      ...mail,
+      to: addressList(mail.to),
+      received_for: addressList(mail.received_for),
+    });
     if (result !== "duplicate") found += 1;
   }
   return { checked: true, found };

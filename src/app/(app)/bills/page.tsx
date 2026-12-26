@@ -15,9 +15,17 @@ export default async function BillsPage({
 }) {
   let membership;
   let bills;
+  let mailError = "";
   try {
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
+    const { pollHouseholdMail } = await import("@/server/inbound/poll");
+    try {
+      await pollHouseholdMail();
+    } catch (error) {
+      console.error(error);
+      mailError = error instanceof Error ? error.message : "Could not check for new mail";
+    }
     bills = await listBills();
   } catch (error) {
     return pageLoadError(error);
@@ -63,8 +71,11 @@ export default async function BillsPage({
           </Link>
         ))}
       </div>
+      {mailError ? <p className="mt-4 text-slate-600">Could not check for new mail. {mailError}</p> : null}
       {shown.length === 0 ? (
-        <p className="mt-6 text-slate-600">Nothing due in the next 30 days.</p>
+        <p className="mt-6 text-slate-600">
+          {tab === "review" ? "No bills need review." : tab === "paid" ? "No paid bills yet." : "No bills to pay."}
+        </p>
       ) : (
         <ul className="mt-4 divide-y divide-[#e4e6ea] rounded-lg border border-[#e4e6ea]">
           {shown.map((bill) => (

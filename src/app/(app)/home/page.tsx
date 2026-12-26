@@ -10,12 +10,18 @@ export default async function HomePage() {
   let membership;
   let bills;
   let subs;
+  let mailError = "";
   try {
     const { getMembership } = await import("@/server/data/households");
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
     const { pollHouseholdMail } = await import("@/server/inbound/poll");
-    await pollHouseholdMail().catch((error: unknown) => console.error(error));
+    try {
+      await pollHouseholdMail();
+    } catch (error) {
+      console.error(error);
+      mailError = error instanceof Error ? error.message : "Could not check for new mail";
+    }
     const { listBills } = await import("@/server/data/bills");
     bills = await listBills();
     const { db } = await import("@/server/db");
@@ -42,6 +48,7 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      {mailError ? <p className="mb-4 text-slate-600">Could not check for new mail. {mailError}</p> : null}
       {reviewCount > 0 ? (
         <Link href="/review" className="mb-4 block rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-violet-900">
           {reviewCount === 1 ? "1 bill needs review" : `${reviewCount} bills need review`}

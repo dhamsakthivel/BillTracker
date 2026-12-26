@@ -117,3 +117,12 @@ export function billerName(from: string) {
   const name = parsed?.name || parsed?.domain || "Forwarded bill";
   return name.slice(0, 80);
 }
+
+export function forwardedBiller(text: string, fallback: string) {
+  const match = text.match(/\bFrom:\s*(.+?)\s+(?:Date|Subject|To):/i);
+  if (!match) return fallback;
+  const raw = match[1].trim();
+  const parsed = parseAddress(raw.includes("@") && !raw.includes("<") ? raw : raw);
+  const name = parsed?.name || raw.replace(/<[^>]+>/g, "").trim() || parsed?.domain;
+  return (name || fallback).slice(0, 80);
+}
