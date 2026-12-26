@@ -3,6 +3,8 @@ import { CopyAddress } from "@/components/CopyAddress";
 import { pageLoadError } from "@/server/page-error";
 import { activeAddress, getMembership } from "@/server/data/households";
 import { openConfirmation } from "@/server/data/confirmations";
+import { inboundDomain } from "@/server/inbound/parse";
+import { mailConfigured, pollHouseholdMail } from "@/server/inbound/poll";
 
 export default async function SetupPage() {
   let membership;
@@ -12,12 +14,15 @@ export default async function SetupPage() {
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
     localPart = await activeAddress();
+    if (membership.role === "owner") {
+      await pollHouseholdMail().catch((error: unknown) => console.error(error));
+    }
     confirmation = await openConfirmation();
   } catch (error) {
     return pageLoadError(error);
   }
-  const domain = process.env.INBOUND_DOMAIN ?? "in.yourapp.com";
-  const address = localPart ? `${localPart}@${domain}` : "";
+  const address = localPart ? `${localPart}@${inboundDomain()}` : "";
+  const ready = mailConfigured();
 
   return (
     <div className="mx-auto max-w-lg">
@@ -31,12 +36,22 @@ export default async function SetupPage() {
           <input type="hidden" name="back" value="/setup" />
           <button className="rounded-lg border border-[#e4e6ea] px-3">Replace address</button>
         </form>
+        {ready ? (
+          <form action="/forms" method="post">
+            <input type="hidden" name="intent" value="check-mail" />
+            <input type="hidden" name="back" value="/setup" />
+            <button className="rounded-lg border border-[#e4e6ea] px-3">Check for new mail</button>
+          </form>
+        ) : null}
       </div>
+      {!ready ? (
+        <p className="mt-4 text-slate-600">Mail checking starts after the Resend key is added.</p>
+      ) : null}
       <ol className="mt-6 list-decimal space-y-2 pl-5">
         <li>Open Gmail on a computer.</li>
         <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
         <li>Paste this address. Google emails a confirmation here, not to you.</li>
-        <li>Leave Disable forwarding selected.</li>
+        <li>Return here and open Confirm with Google. Then leave Disable forwarding selected in Gmail.</li>
         <li>Create a filter for each biller and choose Forward it.</li>
         <li>Older bills: forward them by hand. They will wait in Needs review.</li>
       </ol>

@@ -9,6 +9,8 @@ export default async function ReviewPage() {
   try {
     const membership = await getMembership();
     if (!membership) redirect("/onboarding");
+    const { pollHouseholdMail } = await import("@/server/inbound/poll");
+    await pollHouseholdMail().catch((error: unknown) => console.error(error));
     bills = (await listBills()).filter((bill) => bill.needs_review);
   } catch (error) {
     return pageLoadError(error);
@@ -20,7 +22,9 @@ export default async function ReviewPage() {
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-2xl font-semibold">Needs review</h1>
-      <p className="mt-2 text-sm text-slate-600">We couldn&apos;t confirm who sent this. Check it before you pay.</p>
+      <p className="mt-2 text-sm text-slate-600">
+        {bill.review_reason ?? "We couldn't confirm who sent this. Check it before you pay."}
+      </p>
       <blockquote className="mt-4 rounded-lg border border-[#e4e6ea] px-3 py-3">
         {bill.source_quote ?? bill.review_reason ?? "No quote was saved."}
       </blockquote>

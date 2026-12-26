@@ -14,6 +14,8 @@ export default async function HomePage() {
     const { getMembership } = await import("@/server/data/households");
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
+    const { pollHouseholdMail } = await import("@/server/inbound/poll");
+    await pollHouseholdMail().catch((error: unknown) => console.error(error));
     const { listBills } = await import("@/server/data/bills");
     bills = await listBills();
     const { db } = await import("@/server/db");

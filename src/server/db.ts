@@ -1,6 +1,6 @@
 import "server-only";
 import pg from "pg";
-import { INIT_MIGRATION, INIT_SQL } from "./schema";
+import { INBOUND_MIGRATION, INBOUND_SQL, INIT_MIGRATION, INIT_SQL } from "./schema";
 
 export type QueryResult = {
   rows: Record<string, unknown>[];
@@ -113,6 +113,21 @@ async function applyPostgresMigrations(url: string) {
         throw error;
       }
     }
+    const inbound = await client.query("select to_regclass('public.inbound_emails') as inbound_emails");
+    if (!inbound.rows[0]?.inbound_emails) {
+      await client.query("begin");
+      try {
+        await client.query(INBOUND_SQL);
+        await client.query(
+          "insert into schema_migrations (name) values ($1) on conflict (name) do nothing",
+          [INBOUND_MIGRATION],
+        );
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    }
   } finally {
     await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
     await client.end();
@@ -141,6 +156,12 @@ async function startLocal() {
     const existing = await local.query<{ households: string | null }>("select to_regclass('public.households') as households");
     if (!existing.rows[0]?.households) {
       await local.exec(INIT_SQL);
+    }
+    const inbound = await local.query<{ inbound_emails: string | null }>(
+      "select to_regclass('public.inbound_emails') as inbound_emails",
+    );
+    if (!inbound.rows[0]?.inbound_emails) {
+      await local.exec(INBOUND_SQL);
     }
     return local;
   } catch (error) {

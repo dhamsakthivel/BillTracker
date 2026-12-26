@@ -15,6 +15,7 @@ import {
   updateBill,
 } from "@/server/data/bills";
 import { saveDevConfirmation } from "@/server/data/confirmations";
+import { pollHouseholdMail } from "@/server/inbound/poll";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -111,6 +112,10 @@ export async function POST(request: Request) {
     }
     if (intent === "replace-address") {
       await replaceAddress();
+      return see("/setup");
+    }
+    if (intent === "check-mail") {
+      await pollHouseholdMail(true);
       return see("/setup");
     }
     if (intent === "dev-confirm") {

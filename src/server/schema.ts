@@ -1,4 +1,5 @@
 export const INIT_MIGRATION = "001_init.sql";
+export const INBOUND_MIGRATION = "002_inbound.sql";
 
 export const INIT_SQL = `
 create table if not exists public.households (
@@ -88,5 +89,21 @@ create table if not exists public.audit_log (
   entity text not null,
   entity_id uuid,
   at timestamptz not null default now()
+);
+`;
+
+export const INBOUND_SQL = `
+create table if not exists public.inbound_emails (
+  id uuid primary key default gen_random_uuid(),
+  resend_email_id text not null unique,
+  svix_id text unique,
+  household_id uuid references public.households(id) on delete cascade,
+  from_address text,
+  subject text,
+  auth_result text,
+  trust text,
+  state text not null default 'received',
+  attempts integer not null default 0,
+  created_at timestamptz not null default now()
 );
 `;

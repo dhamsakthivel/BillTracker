@@ -1,6 +1,6 @@
 # Bill Tracker
 
-Household bill tracker. Version 2 uses Gmail forwarding to a private address.
+Household bill tracker. Version 2 uses Gmail forwarding to a private address on `kiarpi.resend.app`.
 
 ## Run locally
 
@@ -19,6 +19,7 @@ Local development uses a simulated viewer, `dev@example.com`. The published app 
 
 ## Locked behaviour
 
-- New bill mail arrives only through Gmail filters.
+- New bill mail arrives only through Gmail filters, then Resend.
+- Forwarded mail is placed in Needs review until the bill details are checked.
 - Older bills are forwarded by hand and go to Needs review.
 - Payment stays not confirmed until a person marks it paid.
