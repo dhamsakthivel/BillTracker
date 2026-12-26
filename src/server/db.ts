@@ -1,8 +1,7 @@
 import "server-only";
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { INIT_MIGRATION, INIT_SQL } from "./schema";
 
 export type QueryResult = {
   rows: Record<string, unknown>[];
@@ -73,13 +72,24 @@ async function ensurePostgres(url: string) {
   return cache.dbSchema;
 }
 
-async function applyPostgresMigrations(url: string) {
-  const files = await migrationFiles();
-  if (files.length === 0) throw new Error("Database migrations are missing");
-  const client = new pg.Client({
-    connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url,
-  });
+async function migrationClient(url: string) {
+  const direct = process.env.DATABASE_URL_UNPOOLED?.trim() ?? "";
+  if (direct !== "" && direct !== url) {
+    const client = new pg.Client({ connectionString: direct });
+    try {
+      await client.connect();
+      return client;
+    } catch {
+      await client.end().catch(() => undefined);
+    }
+  }
+  const client = new pg.Client({ connectionString: url });
   await client.connect();
+  return client;
+}
+
+async function applyPostgresMigrations(url: string) {
+  const client = await migrationClient(url);
   try {
     await client.query("set lock_timeout = '60s'");
     await client.query("select pg_advisory_lock(7272741)");
@@ -87,11 +97,11 @@ async function applyPostgresMigrations(url: string) {
       "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
     );
     const done = new Set((await client.query("select name from schema_migrations")).rows.map((row) => row.name));
-    for (const file of files.filter((name) => !done.has(name))) {
+    if (!done.has(INIT_MIGRATION)) {
       await client.query("begin");
       try {
-        await client.query(await readFile(file.path, "utf8"));
-        await client.query("insert into schema_migrations (name) values ($1)", [file.name]);
+        await client.query(INIT_SQL);
+        await client.query("insert into schema_migrations (name) values ($1)", [INIT_MIGRATION]);
         await client.query("commit");
       } catch (error) {
         await client.query("rollback");
@@ -102,11 +112,6 @@ async function applyPostgresMigrations(url: string) {
     await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
     await client.end();
   }
-}
-
-async function migrationFiles() {
-  const names = (await readdir("migrations").catch(() => [])).filter((file) => file.endsWith(".sql")).sort();
-  return names.map((name) => ({ name, path: join("migrations", name) }));
 }
 
 function normalize(result: { rows: unknown[]; rowCount?: number | null; affectedRows?: number }): QueryResult {
@@ -131,12 +136,10 @@ async function startLocal() {
     const done = new Set(
       (await local.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name),
     );
-    const files = await migrationFiles();
-    for (const file of files.filter((item) => !done.has(item.name))) {
-      const migration = await readFile(file.path, "utf8");
+    if (!done.has(INIT_MIGRATION)) {
       await local.transaction(async (tx) => {
-        await tx.exec(migration);
-        await tx.query("insert into schema_migrations (name) values ($1)", [file.name]);
+        await tx.exec(INIT_SQL);
+        await tx.query("insert into schema_migrations (name) values ($1)", [INIT_MIGRATION]);
       });
     }
     return local;

@@ -19,7 +19,7 @@ export default async function SettingsPage({
       <ul className="mt-2 divide-y divide-[#e4e6ea] rounded-lg border border-[#e4e6ea]">
         {members.map((member) => (
           <li key={member.id} className="px-3 py-2">
-            {member.email} · {member.role}
+            {member.email || "Signed in"} · {member.role}
           </li>
         ))}
       </ul>

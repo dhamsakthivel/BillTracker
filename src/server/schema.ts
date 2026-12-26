@@ -1,0 +1,92 @@
+export const INIT_MIGRATION = "001_init.sql";
+
+export const INIT_SQL = `
+create table if not exists public.households (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 80),
+  timezone text not null default 'America/Halifax',
+  stage text not null default 'production',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.household_members (
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id text not null,
+  email text not null,
+  role text not null check (role in ('owner', 'member')),
+  primary key (household_id, user_id)
+);
+
+create table if not exists public.invites (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  email text not null,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  accepted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.inbound_addresses (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  local_part text not null unique,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  retired_at timestamptz
+);
+
+create table if not exists public.forwarding_confirmations (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  confirm_url text not null,
+  confirmation_code text,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.bills (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  biller_name text not null,
+  amount_due_cents bigint check (amount_due_cents is null or amount_due_cents >= 0),
+  currency char(3) not null default 'CAD',
+  due_on date,
+  payment_state text not null default 'unconfirmed'
+    check (payment_state in ('unconfirmed', 'autopay_expected', 'confirmed', 'matched')),
+  source text not null default 'manual',
+  needs_review boolean not null default false,
+  review_reason text,
+  source_quote text,
+  assignee_id text,
+  confirmed_by text,
+  confirmed_at timestamptz,
+  dismissed_at timestamptz,
+  autopay boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (id, household_id),
+  foreign key (household_id, assignee_id)
+    references public.household_members (household_id, user_id)
+    on delete set null (assignee_id)
+);
+
+create table if not exists public.subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  name text not null,
+  amount_cents bigint not null check (amount_cents >= 0),
+  currency char(3) not null default 'CAD',
+  cadence text not null check (cadence in ('weekly', 'monthly', 'quarterly', 'yearly')),
+  state text not null default 'active'
+);
+
+create table if not exists public.audit_log (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references public.households(id) on delete cascade,
+  actor_id text,
+  action text not null,
+  entity text not null,
+  entity_id uuid,
+  at timestamptz not null default now()
+);
+`;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { markPaidAction, sampleAction } from "@/app/actions";
+import { LoadError, loadErrorMessage } from "@/components/LoadError";
 import { StatusBadge } from "@/components/StatusBadge";
 import { todayInZone, formatDue } from "@/lib/dates";
 import { formatMoney, totalsByCurrency } from "@/lib/money";
@@ -10,9 +11,19 @@ import { listBills } from "@/server/data/bills";
 import { db } from "@/server/db";
 
 export default async function HomePage() {
-  const membership = await getMembership();
+  let membership;
+  try {
+    membership = await getMembership();
+  } catch (error) {
+    return <LoadError message={loadErrorMessage(error)} />;
+  }
   if (!membership) redirect("/onboarding");
-  const bills = await listBills();
+  let bills;
+  try {
+    bills = await listBills();
+  } catch (error) {
+    return <LoadError message={loadErrorMessage(error)} />;
+  }
   const today = todayInZone(membership.timezone);
   const open = bills.filter((bill) => billLabel(toStatus(bill), today) !== "Paid");
   const reviewCount = bills.filter((bill) => bill.needs_review).length;

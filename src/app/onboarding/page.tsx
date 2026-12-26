@@ -1,11 +1,17 @@
 import { redirect } from "next/navigation";
 import { createHouseholdAction } from "@/app/actions";
+import { LoadError, loadErrorMessage } from "@/components/LoadError";
 import { getMembership } from "@/server/data/households";
 
 export const dynamic = "force-dynamic";
 
 export default async function OnboardingPage() {
-  const membership = await getMembership();
+  let membership;
+  try {
+    membership = await getMembership();
+  } catch (error) {
+    return <LoadError message={loadErrorMessage(error)} />;
+  }
   if (membership) redirect("/home");
 
   return (
