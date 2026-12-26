@@ -1,6 +1,6 @@
 import "server-only";
 import pg from "pg";
-import { INBOUND_MIGRATION, INBOUND_SQL, INIT_MIGRATION, INIT_SQL } from "./schema";
+import { BILL_MAIL_MIGRATION, BILL_MAIL_SQL, INBOUND_MIGRATION, INBOUND_SQL, INIT_MIGRATION, INIT_SQL } from "./schema";
 
 export type QueryResult = {
   rows: Record<string, unknown>[];
@@ -128,6 +128,24 @@ async function applyPostgresMigrations(url: string) {
         throw error;
       }
     }
+    const billMail = await client.query(
+      `select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'bills' and column_name = 'inbound_email_id'`,
+    );
+    if (!billMail.rowCount) {
+      await client.query("begin");
+      try {
+        await client.query(BILL_MAIL_SQL);
+        await client.query(
+          "insert into schema_migrations (name) values ($1) on conflict (name) do nothing",
+          [BILL_MAIL_MIGRATION],
+        );
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    }
   } finally {
     await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
     await client.end();
@@ -162,6 +180,13 @@ async function startLocal() {
     );
     if (!inbound.rows[0]?.inbound_emails) {
       await local.exec(INBOUND_SQL);
+    }
+    const billMail = await local.query<{ inbound_email_id: string | null }>(
+      `select column_name as inbound_email_id from information_schema.columns
+       where table_schema = 'public' and table_name = 'bills' and column_name = 'inbound_email_id'`,
+    );
+    if (!billMail.rows[0]?.inbound_email_id) {
+      await local.exec(BILL_MAIL_SQL);
     }
     return local;
   } catch (error) {

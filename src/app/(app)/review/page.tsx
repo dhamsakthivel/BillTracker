@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { pageLoadError } from "@/server/page-error";
+import { MailText } from "@/components/MailText";
 import { listBills } from "@/server/data/bills";
 import { getMembership } from "@/server/data/households";
 import Link from "next/link";
@@ -37,9 +38,7 @@ export default async function ReviewPage() {
       <p className="mt-2 text-sm text-slate-600">
         {bill.review_reason ?? "We couldn't confirm who sent this. Check it before you pay."}
       </p>
-      <blockquote className="mt-4 rounded-lg border border-[#e4e6ea] px-3 py-3">
-        {bill.source_quote ?? bill.review_reason ?? "No quote was saved."}
-      </blockquote>
+      <MailText text={bill.source_quote ?? bill.review_reason ?? "No quote was saved."} />
       <dl className="mt-4 grid gap-2">
         <div>
           <dt className="text-sm text-slate-500">Biller</dt>

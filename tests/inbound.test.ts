@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import {
   billerName,
+  displayMailText,
   forwardedBiller,
+  cleanMailText,
   dmarcResult,
   extractConfirmCode,
   extractConfirmUrl,
@@ -56,4 +58,28 @@ test("forwarded bills stay in review with a plain reason", () => {
     ),
   ).toBe("Rogers");
   expect(matchingLocalParts(["h-one@kiarpi.resend.app", "user@gmail.com"], "kiarpi.resend.app")).toEqual(["h-one"]);
+});
+
+test("saved bill mail keeps the full message and the sender address", () => {
+  const text = [
+    "---------- Forwarded message ---------",
+    "From: Nova Scotia Power <bills@nspower.example>",
+    "Date: Fri, 4 Dec 2026 at 11:35",
+    "Subject: Your power bill is ready to view",
+    "",
+    "Account #: 2603897-6",
+    "Due on: 01/04/2027",
+    "Amount due: $325.76",
+    "Login to your online account",
+    "https://nspower.example/pay/this-bill-continues-past-the-old-excerpt",
+  ].join("\n");
+  const shown = displayMailText(text, null);
+  expect(shown).toContain("https://nspower.example/pay/this-bill-continues-past-the-old-excerpt");
+  expect(shown).toContain("From: Nova Scotia Power <bills@nspower.example>");
+  expect(shown.split("\n").length).toBeGreaterThan(6);
+  expect(cleanMailText(text, null)).toContain("<bills@nspower.example>");
+  expect(forwardedBiller(shown, "gmail.com")).toBe("Nova Scotia Power");
+  expect(
+    displayMailText("Short note", "<p>Your power bill summary</p><p>Amount due: $325.76</p><p>Due on: 01/04/2027</p>"),
+  ).toContain("Amount due: $325.76");
 });

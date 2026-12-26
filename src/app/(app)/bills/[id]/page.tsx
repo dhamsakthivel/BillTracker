@@ -3,6 +3,7 @@ import { pageLoadError } from "@/server/page-error";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDue, todayInZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { MailText } from "@/components/MailText";
 import { getBill } from "@/server/data/bills";
 import { getMembership, listMembers } from "@/server/data/households";
 
@@ -20,6 +21,12 @@ export default async function BillPage({
   try {
     membership = await getMembership();
     if (!membership) redirect("/onboarding");
+    const { pollHouseholdMail } = await import("@/server/inbound/poll");
+    try {
+      await pollHouseholdMail();
+    } catch (error) {
+      console.error(error);
+    }
     bill = await getBill(id);
     if (!bill) notFound();
     members = await listMembers();
@@ -47,9 +54,7 @@ export default async function BillPage({
           }}
         />
       </div>
-      {bill.source_quote ? (
-        <blockquote className="mt-4 rounded-lg border border-[#e4e6ea] px-3 py-2 text-sm">{bill.source_quote}</blockquote>
-      ) : null}
+      {bill.source_quote ? <MailText text={bill.source_quote} /> : null}
       <p className="mt-3 text-sm text-slate-600">Pay on the biller&apos;s own website.</p>
       {query.paid ? (
         <form action="/forms" method="post" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2">

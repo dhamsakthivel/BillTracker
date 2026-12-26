@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
-import { INBOUND_SQL, INIT_SQL } from "../src/server/schema";
+import { BILL_MAIL_SQL, INBOUND_SQL, INIT_SQL } from "../src/server/schema";
 
 test("embedded schema matches the published migration", async () => {
   const file = await readFile("migrations/001_init.sql", "utf8");
@@ -10,4 +10,9 @@ test("embedded schema matches the published migration", async () => {
 test("inbound schema matches the published migration", async () => {
   const file = await readFile("migrations/002_inbound.sql", "utf8");
   expect(INBOUND_SQL.trim()).toBe(file.trim());
+});
+
+test("bill mail schema matches the published migration", async () => {
+  const file = await readFile("migrations/003_bill_mail.sql", "utf8");
+  expect(BILL_MAIL_SQL.trim()).toBe(file.trim());
 });

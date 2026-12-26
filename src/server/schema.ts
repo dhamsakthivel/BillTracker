@@ -1,5 +1,6 @@
 export const INIT_MIGRATION = "001_init.sql";
 export const INBOUND_MIGRATION = "002_inbound.sql";
+export const BILL_MAIL_MIGRATION = "003_bill_mail.sql";
 
 export const INIT_SQL = `
 create table if not exists public.households (
@@ -106,4 +107,9 @@ create table if not exists public.inbound_emails (
   attempts integer not null default 0,
   created_at timestamptz not null default now()
 );
+`;
+
+export const BILL_MAIL_SQL = `
+alter table public.inbound_emails add column if not exists body_text text;
+alter table public.bills add column if not exists inbound_email_id uuid;
 `;

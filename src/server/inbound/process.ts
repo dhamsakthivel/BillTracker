@@ -5,6 +5,7 @@ import {
   billerName,
   forwardedBiller,
   cleanMailText,
+  displayMailText,
   dmarcResult,
   extractConfirmCode,
   extractConfirmUrl,
@@ -34,19 +35,22 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
      returning id`,
     [mail.id, svixId ?? null, mail.from, mail.subject ?? null, mail.authentication?.dmarc ?? null],
   );
-  if (!inserted.rowCount) {
-    const existing = await db().query(
-      "select state from public.inbound_emails where resend_email_id = $1",
-      [mail.id],
-    );
-    const google = isGoogleForwardingMail(mail.from, mail.subject ?? "");
-    if (existing.rows[0]?.state === "processed" && !google) return "duplicate";
-  }
+  const existing = inserted.rowCount
+    ? null
+    : await db().query("select state from public.inbound_emails where resend_email_id = $1", [mail.id]);
+  const googleMail = isGoogleForwardingMail(mail.from, mail.subject ?? "");
+  const alreadyProcessed = existing?.rows[0]?.state === "processed";
 
   const household = await findHousehold(mail);
   if (!household) {
+    if (alreadyProcessed) return "duplicate";
     await mark(mail.id, null, "dropped", null);
     return "unknown";
+  }
+
+  if (alreadyProcessed && !googleMail) {
+    await refreshSavedMail(mail, household.id);
+    return "duplicate";
   }
 
   const recent = await db().query(
@@ -60,8 +64,13 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
   }
 
   const subject = mail.subject ?? "";
+  const display = displayMailText(mail.text, mail.html);
   const cleaned = cleanMailText(mail.text, mail.html);
   const dmarc = dmarcResult(mail);
+  await db().query("update public.inbound_emails set body_text = $2 where resend_email_id = $1", [
+    mail.id,
+    display || subject || null,
+  ]);
 
   if (isGoogleForwardingMail(mail.from, subject)) {
     const confirmUrl =
@@ -95,21 +104,99 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
   const members = await db().query("select email from public.household_members where household_id = $1", [household.id]);
   const handForwarded = Boolean(from && members.rows.some((row) => String(row.email).toLowerCase() === from.email));
   const reason = reviewReason({ handForwarded, dmarc });
-  const quote = (cleaned || subject || "No text was saved.").slice(0, 400);
+  const quote = display || subject || "No text was saved.";
+  const emailRow = await db().query("select id from public.inbound_emails where resend_email_id = $1", [mail.id]);
   await db().query(
     `insert into public.bills
-      (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, source, needs_review, review_reason, source_quote)
-     values ($1, $2, null, 'CAD', null, 'unconfirmed', $3, true, $4, $5)`,
+      (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, source, needs_review, review_reason, source_quote, inbound_email_id)
+     values ($1, $2, null, 'CAD', null, 'unconfirmed', $3, true, $4, $5, $6)`,
     [
       household.id,
-      handForwarded ? forwardedBiller(cleaned, billerName(mail.from)) : billerName(mail.from),
+      handForwarded ? forwardedBiller(display || cleaned, billerName(mail.from)) : billerName(mail.from),
       handForwarded ? "forwarded" : "inbound",
       reason,
       quote,
+      emailRow.rows[0]?.id ?? null,
     ],
   );
   await mark(mail.id, household.id, "processed", dmarc === "pass" ? "new" : "unverified");
   return "review";
+}
+
+async function refreshSavedMail(mail: ReceivedMail, householdId: string) {
+  const display = displayMailText(mail.text, mail.html);
+  const cleaned = cleanMailText(mail.text, mail.html);
+  const quote = display || mail.subject || "";
+  if (!quote) return;
+
+  const emailRow = await db().query(
+    "select id, created_at from public.inbound_emails where resend_email_id = $1",
+    [mail.id],
+  );
+  const emailId = emailRow.rows[0]?.id ? String(emailRow.rows[0].id) : null;
+  if (!emailId) return;
+  await db().query("update public.inbound_emails set body_text = $2, household_id = coalesce(household_id, $3) where id = $1", [
+    emailId,
+    quote,
+    householdId,
+  ]);
+
+  const linked = await db().query(
+    "select id, biller_name, source from public.bills where household_id = $1 and inbound_email_id = $2",
+    [householdId, emailId],
+  );
+  const candidates = linked.rowCount
+    ? linked.rows
+    : (
+        await db().query(
+          `select id, biller_name, source, source_quote, created_at from public.bills
+           where household_id = $1
+             and inbound_email_id is null
+             and source in ('inbound', 'forwarded')
+             and source_quote is not null
+           order by created_at`,
+          [householdId],
+        )
+      ).rows;
+  const emailAt = new Date(String(emailRow.rows[0].created_at)).getTime();
+  const bill =
+    linked.rows[0] ??
+    candidates
+      .filter((row) => quoteMatches(String(row.source_quote ?? ""), quote))
+      .sort((left, right) => {
+        const leftGap = Math.abs(new Date(String(left.created_at)).getTime() - emailAt);
+        const rightGap = Math.abs(new Date(String(right.created_at)).getTime() - emailAt);
+        return leftGap - rightGap;
+      })[0];
+  if (!bill) return;
+
+  const from = parseAddress(mail.from);
+  const members = await db().query("select email from public.household_members where household_id = $1", [householdId]);
+  const handForwarded = Boolean(from && members.rows.some((row) => String(row.email).toLowerCase() === from.email));
+  const currentName = String(bill.biller_name ?? "");
+  const nextName =
+    handForwarded || String(bill.source) === "forwarded"
+      ? forwardedBiller(display || cleaned, currentName)
+      : currentName;
+  const rename = /^Date:/i.test(currentName) && nextName !== currentName;
+  await db().query(
+    `update public.bills
+     set source_quote = $3, inbound_email_id = $4, biller_name = case when $5 then $6 else biller_name end
+     where id = $1 and household_id = $2`,
+    [bill.id, householdId, quote, emailId, rename, nextName],
+  );
+}
+
+function quoteMatches(saved: string, full: string) {
+  const loose = (value: string) => value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const savedText = loose(saved);
+  const fullText = loose(full);
+  if (!savedText || !fullText) return false;
+  return (
+    fullText.startsWith(savedText) ||
+    fullText.includes(savedText.slice(0, 80)) ||
+    fullText.includes(savedText.slice(-80))
+  );
 }
 
 async function findHousehold(mail: ReceivedMail) {

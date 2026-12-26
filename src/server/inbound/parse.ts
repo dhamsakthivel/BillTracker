@@ -31,19 +31,50 @@ export function matchingLocalParts(addresses: string[], domain = inboundDomain()
   return [...parts];
 }
 
-export function cleanMailText(text: string | null | undefined, html: string | null | undefined) {
-  const source = (text && text.trim()) || html || "";
-  return source
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, " ")
+function decodeMailEntities(value: string) {
+  return value
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/\s+/g, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+}
+
+function htmlToMailText(html: string) {
+  return decodeMailEntities(
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<\s*br\s*\/?>/gi, "\n")
+      .replace(/<\/\s*(p|div|tr|h[1-6]|li|table|section|header|footer|blockquote)\s*>/gi, "\n")
+      .replace(/<\/?[a-zA-Z][^>]*>/g, (tag) => (tag.includes("@") ? tag : " ")),
+  );
+}
+
+function tidyMailLines(value: string) {
+  return value
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+export function displayMailText(text: string | null | undefined, html: string | null | undefined) {
+  const plain = text?.trim() ? tidyMailLines(decodeMailEntities(text)) : "";
+  const rich = html?.trim() ? tidyMailLines(htmlToMailText(html)) : "";
+  if (rich.length > plain.length) return rich;
+  return plain || rich;
+}
+
+export function cleanMailText(text: string | null | undefined, html: string | null | undefined) {
+  return displayMailText(text, html).replace(/\s+/g, " ").trim();
 }
 
 export function unwrapMail(text: string) {
@@ -122,7 +153,9 @@ export function forwardedBiller(text: string, fallback: string) {
   const match = text.match(/\bFrom:\s*(.+?)\s+(?:Date|Subject|To):/i);
   if (!match) return fallback;
   const raw = match[1].trim();
+  if (!raw || /^(?:date|subject|to):/i.test(raw)) return fallback;
   const parsed = parseAddress(raw.includes("@") && !raw.includes("<") ? raw : raw);
   const name = parsed?.name || raw.replace(/<[^>]+>/g, "").trim() || parsed?.domain;
-  return (name || fallback).slice(0, 80);
+  if (!name || /^(?:date|subject|to):/i.test(name)) return fallback;
+  return name.slice(0, 80);
 }
