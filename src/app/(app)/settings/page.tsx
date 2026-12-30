@@ -57,6 +57,9 @@ export default async function SettingsPage({
         </label>
         <button className="rounded-lg border border-[#e4e6ea] px-3">Join household</button>
       </form>
+      <form action="/api/auth/logout" method="post" className="mt-6">
+        <button className="rounded-lg border border-[#e4e6ea] px-3">Sign out</button>
+      </form>
     </div>
   );
 }

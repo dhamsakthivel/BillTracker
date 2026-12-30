@@ -8,7 +8,7 @@ Household bill tracker. Version 2 uses Gmail forwarding to a private address on 
 2. `npm install`
 3. `npm run dev`
 
-Local development uses a simulated viewer, `dev@example.com`. The published app uses Grok Build sign-in.
+Local development can continue as `dev@example.com` from the login page. The published app signs in with Google.
 
 ## Checks
 

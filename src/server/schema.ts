@@ -3,6 +3,7 @@ export const INBOUND_MIGRATION = "002_inbound.sql";
 export const BILL_MAIL_MIGRATION = "003_bill_mail.sql";
 export const BILL_CATEGORY_MIGRATION = "004_bill_category.sql";
 export const GMAIL_CONNECT_MIGRATION = "005_gmail_connect.sql";
+export const ACCOUNTS_MIGRATION = "006_accounts.sql";
 
 export const INIT_SQL = `
 create table if not exists public.households (
@@ -166,5 +167,28 @@ create table if not exists public.gmail_connections (
   setup_detail text,
   filter_id text,
   updated_at timestamptz not null default now()
+);
+`;
+
+export const ACCOUNTS_SQL = `
+create table if not exists public.accounts (
+  id text primary key,
+  google_sub text not null unique,
+  email text not null unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.account_sessions (
+  token_hash text primary key,
+  account_id text not null references public.accounts(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.login_oauth_states (
+  state_hash text primary key,
+  intent text not null check (intent in ('login', 'signup')),
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
 );
 `;

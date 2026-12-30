@@ -18,6 +18,7 @@ import {
 import { saveDevConfirmation } from "@/server/data/confirmations";
 import { pollHouseholdMail } from "@/server/inbound/poll";
 import { disconnectGmail, finishGmailFilterSetup } from "@/server/gmail/setup";
+import { getUser } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
     const form = await request.formData();
     back = safeBack(text(form, "back") || "/home");
     const intent = text(form, "intent");
+    if (!(await getUser())) return see("/login");
     if (intent === "create-household") {
       await createHousehold({
         name: text(form, "name"),

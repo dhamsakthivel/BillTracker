@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { LoadError, loadErrorDetail, loadErrorMessage } from "@/components/LoadError";
+import { getUser } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,7 @@ export default async function OnboardingPage({
 }: {
   searchParams: Promise<{ failed?: string }>;
 }) {
+  if (!(await getUser())) redirect("/login");
   let membership;
   try {
     const { getMembership } = await import("@/server/data/households");
