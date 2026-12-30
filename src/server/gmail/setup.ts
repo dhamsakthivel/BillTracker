@@ -3,6 +3,7 @@ import {
   BILL_FILTER_QUERY,
   filterAlreadyForwards,
   previousBillFilterIds,
+  forwardingCreateNeedsOwner,
   forwardingState,
   type ForwardingAddress,
   type GmailSetupStatus,
@@ -79,8 +80,16 @@ export async function finishGmailFilterSetup() {
     const addresses = await listForwardingAddresses(accessToken);
     let state = forwardingState(addresses, address);
     if (state === "missing") {
-      const createdAddress = await tryCreateForwardingAddress(accessToken, address);
-      if (createdAddress) state = forwardingState([createdAddress], address);
+      const created = await tryCreateForwardingAddress(accessToken, address);
+      if (created.address) state = forwardingState([created.address], address);
+      else if (created.needsOwner) {
+        await saveStatus(
+          household.id,
+          "needs_forwarding_approval",
+          "Gmail requires this household address to be added in Gmail settings. Personal Gmail does not let the app add it. After you add it, confirm the message Google sends, then finish setup.",
+        );
+        return;
+      }
     }
     if (state !== "accepted") {
       await saveStatus(
@@ -160,10 +169,20 @@ async function tryCreateForwardingAddress(accessToken: string, address: string) 
     },
     body: JSON.stringify({ forwardingEmail: address }),
   });
-  if (!response.ok) return null;
-  const body = (await response.json()) as ForwardingAddress;
-  if (!body.forwardingEmail) return { forwardingEmail: address, verificationStatus: "pending" };
-  return body;
+  const body = (await response.json()) as ForwardingAddress & { error?: { message?: string } };
+  if (!response.ok) {
+    return {
+      address: null,
+      needsOwner: forwardingCreateNeedsOwner(response.status, body.error?.message ?? ""),
+    };
+  }
+  if (!body.forwardingEmail) {
+    return {
+      address: { forwardingEmail: address, verificationStatus: "pending" },
+      needsOwner: false,
+    };
+  }
+  return { address: body, needsOwner: false };
 }
 
 async function deleteFilter(accessToken: string, filterId: string) {

@@ -3,6 +3,7 @@ import {
   BILL_FILTER_QUERY,
   PREVIOUS_BILL_FILTER_QUERY,
   filterAlreadyForwards,
+  forwardingCreateNeedsOwner,
   forwardingState,
   previousBillFilterIds,
 } from "../src/lib/gmail-filter";
@@ -32,6 +33,14 @@ test("an earlier bill filter is marked for replacement", () => {
       address,
     ),
   ).toEqual(["old"]);
+});
+
+test("personal Gmail create failures ask the owner to add the address", () => {
+  expect(forwardingCreateNeedsOwner(403, "Request had insufficient authentication scopes.")).toBe(true);
+  expect(
+    forwardingCreateNeedsOwner(403, "Access restricted to service accounts that have been delegated domain-wide authority"),
+  ).toBe(true);
+  expect(forwardingCreateNeedsOwner(500, "backend error")).toBe(false);
 });
 
 test("an existing bill filter is reused", () => {

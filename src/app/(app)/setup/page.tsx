@@ -61,6 +61,8 @@ export default async function SetupPage({
   const gmailReady = gmailConfigured();
   const owner = membership.role === "owner";
   const automatic = gmailReady && gmail?.status === "filter_ready";
+  const needsOwnerForwarding =
+    Boolean(gmail) && gmail?.status !== "filter_ready" && gmail?.status !== "error";
 
   return (
     <div className="mx-auto max-w-lg">
@@ -69,7 +71,7 @@ export default async function SetupPage({
         {automatic
           ? "New bill and insurance mail forwards here. The app reads the amount and due date, then places the bill in Needs review."
           : gmailReady
-            ? "Connect Gmail and the app sets up bill forwarding. If Google needs one approval, confirm it here."
+            ? "Connect Gmail and the app creates the bill filter. Personal Gmail still needs you to add this forwarding address once. If Google needs one approval, confirm it here."
             : "Forward one bill email to this address. It will show in Needs review."}
       </p>
       <p className="mt-4 break-all rounded-lg border border-[#e4e6ea] px-3 py-3 font-medium">{address}</p>
@@ -99,7 +101,9 @@ export default async function SetupPage({
         )}
       </div>
       {!ready ? (
-        <p className="mt-4 text-slate-600">Mail checking starts after the Resend key is added.</p>
+        <p className="mt-4 text-slate-600">
+          Mail checking starts after the Resend key is added. Google sends the forwarding confirmation to this household address, so Confirm with Google appears here only after mail checking is on.
+        </p>
       ) : null}
       {params.checked || params.bills || params.confirm ? (
         <p className="mt-4 text-slate-600">
@@ -131,7 +135,7 @@ export default async function SetupPage({
           ) : !gmail ? (
             <>
               <p className="mt-2 text-sm text-slate-600">
-                Allow Gmail settings access. The app then creates the bill filter. If Google needs a final approval, confirm it here.
+                Allow Gmail settings access. The app then creates the bill filter. Personal Gmail still needs you to add this household address in Gmail settings. If Google needs a final approval, confirm it here.
               </p>
               <a
                 className="mt-3 inline-flex items-center rounded-lg bg-[#0b5d63] px-3 text-white"
@@ -148,7 +152,7 @@ export default async function SetupPage({
               ) : null}
               {gmail.status === "needs_forwarding_approval" ? (
                 <p className="mt-3 text-sm">
-                  The app asked Gmail to forward bill mail here. If Google sends a confirmation, it appears below. Confirm it here and the app creates the filter.
+                  Add this household address in Gmail settings. Google emails a confirmation here, not to you. Confirm it here and the app creates the filter.
                 </p>
               ) : null}
               {gmail.status === "waiting_for_confirmation" ? (
@@ -203,16 +207,26 @@ export default async function SetupPage({
       ) : (
         <p className="mt-6 text-slate-600">Waiting for your first email.</p>
       )}
-      {gmailReady ? null : (
+      {gmailReady && !needsOwnerForwarding ? null : (
         <section className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
-          <h2 className="font-semibold">Forward new bills automatically</h2>
-          <p className="mt-2 text-sm text-slate-600">Use this if you are setting the filter yourself.</p>
+          <h2 className="font-semibold">
+            {needsOwnerForwarding ? "Add this forwarding address in Gmail" : "Forward new bills automatically"}
+          </h2>
+          <p className="mt-2 text-sm text-slate-600">
+            {needsOwnerForwarding
+              ? "Gmail requires you to add the address yourself. After it is confirmed, Finish Gmail setup creates the bill filter."
+              : "Use this if you are setting the filter yourself."}
+          </p>
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
             <li>Open Gmail on a computer.</li>
             <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
             <li>Paste this address. Google emails a confirmation here, not to you.</li>
             <li>Return here and open Confirm with Google. Then leave Disable forwarding selected in Gmail.</li>
-            <li>Create one filter with the bill search and choose Forward it to this address.</li>
+            {needsOwnerForwarding ? (
+              <li>Return here and choose Finish Gmail setup. The app creates the bill filter.</li>
+            ) : (
+              <li>Create one filter with the bill search and choose Forward it to this address.</li>
+            )}
           </ol>
         </section>
       )}
