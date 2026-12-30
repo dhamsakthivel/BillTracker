@@ -1,3 +1,6 @@
+import { redirect } from "next/navigation";
+import { getUser } from "@/server/auth";
+
 export const dynamic = "force-dynamic";
 
 export default async function InvitePage({
@@ -5,6 +8,7 @@ export default async function InvitePage({
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
+  if (!(await getUser())) redirect("/login");
   const { token } = await searchParams;
   return (
     <main className="mx-auto max-w-md px-5 py-16">
