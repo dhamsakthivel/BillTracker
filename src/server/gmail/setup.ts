@@ -2,6 +2,7 @@ import "server-only";
 import {
   BILL_FILTER_QUERY,
   filterAlreadyForwards,
+  previousBillFilterIds,
   forwardingState,
   type ForwardingAddress,
   type GmailSetupStatus,
@@ -92,8 +93,12 @@ export async function finishGmailFilterSetup() {
       return;
     }
     const filters = await listFilters(accessToken);
-    if (filterAlreadyForwards(filters, address)) {
-      const existing = filters.find(
+    for (const filterId of previousBillFilterIds(filters, address)) {
+      await deleteFilter(accessToken, filterId);
+    }
+    const currentFilters = previousBillFilterIds(filters, address).length ? await listFilters(accessToken) : filters;
+    if (filterAlreadyForwards(currentFilters, address)) {
+      const existing = currentFilters.find(
         (filter) =>
           (filter.criteria?.query ?? "").trim() === BILL_FILTER_QUERY &&
           (filter.action?.forward ?? "").trim().toLowerCase() === address.toLowerCase(),
@@ -159,6 +164,19 @@ async function tryCreateForwardingAddress(accessToken: string, address: string) 
   const body = (await response.json()) as ForwardingAddress;
   if (!body.forwardingEmail) return { forwardingEmail: address, verificationStatus: "pending" };
   return body;
+}
+
+async function deleteFilter(accessToken: string, filterId: string) {
+  const response = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/settings/filters/${encodeURIComponent(filterId)}`,
+    {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${accessToken}` },
+    },
+  );
+  if (!response.ok && response.status !== 404) {
+    throw new Error("Gmail did not replace the earlier bill filter");
+  }
 }
 
 async function createBillFilter(accessToken: string, address: string) {

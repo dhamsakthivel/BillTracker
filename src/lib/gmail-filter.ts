@@ -1,5 +1,8 @@
-export const BILL_FILTER_QUERY =
+export const PREVIOUS_BILL_FILTER_QUERY =
   'subject:(bill OR invoice OR statement OR ebill OR "e-bill" OR "payment due" OR "amount due" OR "bill is ready" OR "statement is ready" OR "due date")';
+
+export const BILL_FILTER_QUERY =
+  'subject:(bill OR invoice OR statement OR ebill OR "e-bill" OR "payment due" OR "amount due" OR "bill is ready" OR "statement is ready" OR "due date" OR premium OR renewal OR insurance)';
 
 export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
 
@@ -35,4 +38,17 @@ export function filterAlreadyForwards(
       (filter.criteria?.query ?? "").trim() === BILL_FILTER_QUERY &&
       (filter.action?.forward ?? "").trim().toLowerCase() === address,
   );
+}
+
+export function previousBillFilterIds(
+  filters: { id?: string; criteria?: { query?: string | null } | null; action?: { forward?: string | null } | null }[],
+  householdAddress: string,
+) {
+  const address = householdAddress.trim().toLowerCase();
+  return filters.flatMap((filter) => {
+    const query = (filter.criteria?.query ?? "").trim();
+    const forward = (filter.action?.forward ?? "").trim().toLowerCase();
+    if (!filter.id || forward !== address || query !== PREVIOUS_BILL_FILTER_QUERY) return [];
+    return [filter.id];
+  });
 }

@@ -48,11 +48,18 @@ export default async function SetupPage({
   const ready = mailConfigured();
   const gmailReady = gmailConfigured();
   const owner = membership.role === "owner";
+  const automatic = gmailReady && gmail?.status === "filter_ready";
 
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-2xl font-semibold">See your first bill</h1>
-      <p className="mt-2 text-slate-600">Forward one bill email to this address. It will show in Needs review.</p>
+      <p className="mt-2 text-slate-600">
+        {automatic
+          ? "New bill and insurance mail forwards here. The app reads the amount and due date, then places the bill in Needs review."
+          : gmailReady
+            ? "Connect Gmail and the app sets up bill forwarding. If Google needs one approval, confirm it here."
+            : "Forward one bill email to this address. It will show in Needs review."}
+      </p>
       <p className="mt-4 break-all rounded-lg border border-[#e4e6ea] px-3 py-3 font-medium">{address}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <CopyAddress address={address} />
@@ -74,11 +81,13 @@ export default async function SetupPage({
       ) : null}
       {mailError ? <p className="mt-4 text-slate-600">{mailError}</p> : null}
       {params.gmail ? <p className="mt-4 text-slate-600">{params.gmail}</p> : null}
-      <ol className="mt-6 list-decimal space-y-2 pl-5">
-        <li>Copy this address.</li>
-        <li>Open one bill email and forward it to this address.</li>
-        <li>Return here and open Needs review. The bill will be waiting there.</li>
-      </ol>
+      {automatic || gmailReady ? null : (
+        <ol className="mt-6 list-decimal space-y-2 pl-5">
+          <li>Copy this address.</li>
+          <li>Open one bill email and forward it to this address.</li>
+          <li>Return here and open Needs review. The bill will be waiting there.</li>
+        </ol>
+      )}
       <p className="mt-4">
         <Link href="/review" className="underline">Open Needs review</Link>
       </p>
@@ -108,15 +117,9 @@ export default async function SetupPage({
                 <p className="mt-2 text-sm">The bill filter is set. New bill mail forwards to this household.</p>
               ) : null}
               {gmail.status === "needs_forwarding_approval" ? (
-                <div className="mt-3 text-sm">
-                  <p>Gmail needs this household address added once before the filter can forward mail.</p>
-                  <ol className="mt-2 list-decimal space-y-1 pl-5">
-                    <li>Open Gmail on a computer.</li>
-                    <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
-                    <li>Paste the address above. Google emails a confirmation here, not to you.</li>
-                    <li>Return here and confirm. Leave Disable forwarding selected in Gmail.</li>
-                  </ol>
-                </div>
+                <p className="mt-3 text-sm">
+                  The app asked Gmail to forward bill mail here. If Google sends a confirmation, it appears below. Confirm it here and the app creates the filter.
+                </p>
               ) : null}
               {gmail.status === "waiting_for_confirmation" ? (
                 <p className="mt-2 text-sm">Gmail is waiting for your final approval of the forwarding address.</p>
@@ -146,7 +149,7 @@ export default async function SetupPage({
       {confirmation && !confirmation.expired ? (
         <div className="mt-6 rounded-lg border border-[#e4e6ea] p-4">
           <p className="font-medium">Gmail asked to forward mail here</p>
-          <p className="mt-2 text-sm">Only confirm if you just added this address in your own Gmail.</p>
+          <p className="mt-2 text-sm">Confirm only if this household asked Gmail to forward bill mail to this address.</p>
           <a
             className="mt-3 inline-flex items-center rounded-lg bg-[#0b5d63] px-3 text-white"
             href={confirmation.confirm_url}
@@ -170,21 +173,19 @@ export default async function SetupPage({
       ) : (
         <p className="mt-6 text-slate-600">Waiting for your first email.</p>
       )}
-      <section className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
-        <h2 className="font-semibold">Forward new bills automatically</h2>
-        <p className="mt-2 text-sm text-slate-600">
-          {gmail?.status === "filter_ready"
-            ? "The connected Gmail account already has the bill filter."
-            : "Use this if you are setting the filter yourself."}
-        </p>
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-          <li>Open Gmail on a computer.</li>
-          <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
-          <li>Paste this address. Google emails a confirmation here, not to you.</li>
-          <li>Return here and open Confirm with Google. Then leave Disable forwarding selected in Gmail.</li>
-          <li>Create one filter with the bill search and choose Forward it to this address.</li>
-        </ol>
-      </section>
+      {gmailReady ? null : (
+        <section className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
+          <h2 className="font-semibold">Forward new bills automatically</h2>
+          <p className="mt-2 text-sm text-slate-600">Use this if you are setting the filter yourself.</p>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+            <li>Open Gmail on a computer.</li>
+            <li>Go to Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address.</li>
+            <li>Paste this address. Google emails a confirmation here, not to you.</li>
+            <li>Return here and open Confirm with Google. Then leave Disable forwarding selected in Gmail.</li>
+            <li>Create one filter with the bill search and choose Forward it to this address.</li>
+          </ol>
+        </section>
+      )}
       {(process.env.CURSOR_APP_ID?.trim() ?? "") === "" ? (
         <form action="/forms" method="post" className="mt-4">
           <input type="hidden" name="intent" value="dev-confirm" />

@@ -16,6 +16,7 @@ export default async function HomePage() {
   let subs;
   let address = "";
   let mailError = "";
+  let gmailReady = false;
   try {
     const { activeAddress, getMembership } = await import("@/server/data/households");
     const { inboundDomain } = await import("@/server/inbound/parse");
@@ -23,6 +24,8 @@ export default async function HomePage() {
     if (!membership) redirect("/onboarding");
     const localPart = await activeAddress();
     address = localPart ? `${localPart}@${inboundDomain()}` : "";
+    const { gmailConfigured } = await import("@/server/gmail/oauth");
+    gmailReady = gmailConfigured();
     const { pollHouseholdMail } = await import("@/server/inbound/poll");
     try {
       await pollHouseholdMail();
@@ -143,7 +146,11 @@ export default async function HomePage() {
       {bills.length === 0 ? (
         <div className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
           <h2 className="font-semibold">See your first bill</h2>
-          <p className="mt-2 text-slate-600">Forward one bill email to this address. Then open Needs review.</p>
+          <p className="mt-2 text-slate-600">
+            {gmailReady
+              ? "Connect Gmail on Setup. New bill mail is read here and waits in Needs review."
+              : "Forward one bill email to this address. Then open Needs review."}
+          </p>
           {address ? <p className="mt-3 break-all font-medium">{address}</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
             {address ? <CopyAddress address={address} /> : null}

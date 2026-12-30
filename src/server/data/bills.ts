@@ -1,4 +1,5 @@
 import "server-only";
+import { extractBillFields } from "@/lib/bill-fields";
 import { z } from "zod";
 import { BILL_CATEGORIES, categoryFromBillerName, isBillCategory } from "@/lib/category";
 import { db } from "../db";
@@ -45,8 +46,33 @@ function centsFrom(amount?: string) {
   return Math.round(value * 100);
 }
 
+async function fillMissingReviewFields(householdId: string) {
+  const missing = await db().query(
+    `select id, source_quote, amount_due_cents, due_on::text as due_on
+     from public.bills
+     where household_id = $1
+       and needs_review = true
+       and dismissed_at is null
+       and source_quote is not null
+       and (amount_due_cents is null or due_on is null)`,
+    [householdId],
+  );
+  for (const row of missing.rows) {
+    const fields = extractBillFields(String(row.source_quote));
+    if (fields.amountDueCents == null && fields.dueOn == null) continue;
+    await db().query(
+      `update public.bills
+       set amount_due_cents = coalesce(amount_due_cents, $3),
+           due_on = coalesce(due_on, $4)
+       where household_id = $1 and id = $2 and needs_review = true`,
+      [householdId, row.id, fields.amountDueCents, fields.dueOn],
+    );
+  }
+}
+
 export async function listBills() {
   const household = await requireHousehold();
+  await fillMissingReviewFields(household.id);
   const result = await db().query(
     `select id, biller_name, amount_due_cents::int as amount_due_cents, currency, due_on::text, payment_state, needs_review,
             review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source,
@@ -61,6 +87,7 @@ export async function listBills() {
 
 export async function getBill(id: string) {
   const household = await requireHousehold();
+  await fillMissingReviewFields(household.id);
   const result = await db().query(
     `select id, biller_name, amount_due_cents::int as amount_due_cents, currency, due_on::text, payment_state, needs_review,
             review_reason, source_quote, assignee_id, autopay, dismissed_at, confirmed_at::text as confirmed_at, source,
