@@ -2,6 +2,9 @@ import "server-only";
 import { db } from "../db";
 import { liveHost } from "../live";
 import { requireHousehold } from "./households";
+import { safeConfirmUrl } from "@/lib/gmail-confirm-url";
+
+export { safeConfirmUrl };
 
 export async function openConfirmation() {
   const household = await requireHousehold();
@@ -36,16 +39,13 @@ export async function openConfirmation() {
   return { confirm_url: confirmUrl, confirmation_code: row.confirmation_code, expired: false as const };
 }
 
-export function safeConfirmUrl(value: string) {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:") return null;
-    if (url.hostname !== "mail-settings.google.com" && url.hostname !== "mail.google.com") return null;
-    if (!url.pathname.startsWith("/mail/vf-") || url.pathname === "/mail/vf-") return null;
-    return url.toString();
-  } catch {
-    return null;
-  }
+export async function closeOpenConfirmations(householdId: string) {
+  await db().query(
+    `update public.forwarding_confirmations
+     set expires_at = now()
+     where household_id = $1 and expires_at > now()`,
+    [householdId],
+  );
 }
 
 export async function saveDevConfirmation() {

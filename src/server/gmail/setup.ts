@@ -8,7 +8,7 @@ import {
   type ForwardingAddress,
   type GmailSetupStatus,
 } from "@/lib/gmail-filter";
-import { activeAddress, requireHousehold } from "../data/households";
+import { requireHousehold } from "../data/households";
 import { inboundDomain } from "../inbound/parse";
 import { db } from "../db";
 import { decryptSecret, encryptSecret } from "./crypto";
@@ -24,12 +24,7 @@ type ConnectionRow = {
 
 async function gmailConnection() {
   const household = await requireHousehold();
-  const result = await db().query(
-    `select google_email, refresh_token_enc, setup_status, setup_detail, filter_id
-     from public.gmail_connections where household_id = $1`,
-    [household.id],
-  );
-  return (result.rows[0] as ConnectionRow | undefined) ?? null;
+  return gmailConnectionFor(household.id);
 }
 
 export async function gmailSetup() {
@@ -70,9 +65,14 @@ export async function finishGmailFilterSetup() {
   if (!gmailConfigured()) return;
   const household = await requireHousehold();
   if (household.role !== "owner") return;
-  const connection = await gmailConnection();
+  await finishGmailFilterSetupFor(household.id);
+}
+
+export async function finishGmailFilterSetupFor(householdId: string) {
+  if (!gmailConfigured()) return;
+  const connection = await gmailConnectionFor(householdId);
   if (!connection) return;
-  const localPart = await activeAddress();
+  const localPart = await activeAddressFor(householdId);
   if (!localPart) return;
   const address = `${localPart}@${inboundDomain()}`;
   try {
@@ -84,20 +84,20 @@ export async function finishGmailFilterSetup() {
       if (created.address) state = forwardingState([created.address], address);
       else if (created.needsOwner) {
         await saveStatus(
-          household.id,
+          householdId,
           "needs_forwarding_approval",
-          "Gmail requires this household address to be added in Gmail settings. Personal Gmail does not let the app add it. After you add it, confirm the message Google sends, then finish setup.",
+          "Add this address in Gmail. The app finishes the rest.",
         );
         return;
       }
     }
     if (state !== "accepted") {
       await saveStatus(
-        household.id,
+        householdId,
         state === "pending" ? "waiting_for_confirmation" : "needs_forwarding_approval",
         state === "pending"
-          ? "Confirm the forwarding address Google sent. Then the bill filter can be created."
-          : "Gmail still needs this household address added once. Then confirm the message Google sends.",
+          ? "Waiting for Gmail to confirm the forwarding address."
+          : "Add this address in Gmail. The app finishes the rest.",
       );
       return;
     }
@@ -112,15 +112,34 @@ export async function finishGmailFilterSetup() {
           (filter.criteria?.query ?? "").trim() === BILL_FILTER_QUERY &&
           (filter.action?.forward ?? "").trim().toLowerCase() === address.toLowerCase(),
       );
-      await saveStatus(household.id, "filter_ready", "Bill mail forwards to this household.", existing?.id ?? null);
+      await saveStatus(householdId, "filter_ready", "Bill mail forwards to this household.", existing?.id ?? null);
       return;
     }
     const created = await createBillFilter(accessToken, address);
-    await saveStatus(household.id, "filter_ready", "Bill mail forwards to this household.", created.id ?? null);
+    await saveStatus(householdId, "filter_ready", "Bill mail forwards to this household.", created.id ?? null);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Gmail filter setup failed";
-    await saveStatus(household.id, "error", detail);
+    await saveStatus(householdId, "error", detail);
   }
+}
+
+async function gmailConnectionFor(householdId: string) {
+  const result = await db().query(
+    `select google_email, refresh_token_enc, setup_status, setup_detail, filter_id
+     from public.gmail_connections where household_id = $1`,
+    [householdId],
+  );
+  return (result.rows[0] as ConnectionRow | undefined) ?? null;
+}
+
+async function activeAddressFor(householdId: string) {
+  const result = await db().query(
+    `select local_part from public.inbound_addresses
+     where household_id = $1 and active = true
+     order by created_at desc limit 1`,
+    [householdId],
+  );
+  return result.rows[0]?.local_part as string | undefined;
 }
 
 async function saveStatus(

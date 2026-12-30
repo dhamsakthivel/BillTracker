@@ -2,7 +2,9 @@ import "server-only";
 import { extractBillFields } from "@/lib/bill-fields";
 import { categoryFromBillerName } from "@/lib/category";
 import { db } from "../db";
-import { safeConfirmUrl } from "../data/confirmations";
+import { closeOpenConfirmations, safeConfirmUrl } from "../data/confirmations";
+import { confirmGoogleForwarding } from "../gmail/confirm";
+import { finishGmailFilterSetupFor } from "../gmail/setup";
 import {
   billerName,
   forwardedBiller,
@@ -99,6 +101,14 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
       );
     }
     await mark(mail.id, household.id, "processed", "trusted");
+    try {
+      if (await confirmGoogleForwarding(confirmUrl)) {
+        await closeOpenConfirmations(household.id);
+        await finishGmailFilterSetupFor(household.id);
+      }
+    } catch (error) {
+      console.error(error);
+    }
     return "confirmation";
   }
 
