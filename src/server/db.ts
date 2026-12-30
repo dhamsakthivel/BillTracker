@@ -1,5 +1,6 @@
 import "server-only";
 import pg from "pg";
+import { cloudflareLive, liveHost } from "./live";
 import {
   BILL_CATEGORY_MIGRATION,
   BILL_CATEGORY_SQL,
@@ -20,7 +21,6 @@ export type QueryResult = {
   rowCount: number;
 };
 
-const published = () => (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
 const cache = globalThis as unknown as {
   dbPool?: pg.Pool;
   dbPoolUrl?: string;
@@ -28,17 +28,38 @@ const cache = globalThis as unknown as {
   dbSchema?: Promise<void>;
 };
 
-function databaseUrl() {
-  return process.env.DATABASE_URL?.trim() ?? "";
+async function databaseUrl() {
+  const direct = process.env.DATABASE_URL?.trim() ?? "";
+  if (direct !== "") return direct;
+  if (!cloudflareLive()) return "";
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const env = getCloudflareContext().env as {
+      DATABASE_URL?: string;
+      HYPERDRIVE?: { connectionString?: string };
+    };
+    return env.DATABASE_URL?.trim() || env.HYPERDRIVE?.connectionString?.trim() || "";
+  } catch {
+    return "";
+  }
 }
 
 export function db() {
   return {
     query: (text: string, params: unknown[] = []) => query(text, params),
     connect: async () => {
-      const url = databaseUrl();
+      const url = await databaseUrl();
       if (url !== "") {
-        await ensurePostgres(url);
+        await preparePostgres(url);
+        if (cloudflareLive()) {
+          const client = await openClient(url);
+          return {
+            query: async (text: string, params: unknown[] = []) => normalize(await client.query(text, params)),
+            release: () => {
+              void client.end().catch(() => undefined);
+            },
+          };
+        }
         const client = await pool(url).connect();
         return {
           query: async (text: string, params: unknown[] = []) => normalize(await client.query(text, params)),
@@ -55,17 +76,36 @@ export function db() {
 }
 
 async function query(text: string, params: unknown[]): Promise<QueryResult> {
-  const url = databaseUrl();
+  const url = await databaseUrl();
   if (url !== "") {
-    await ensurePostgres(url);
+    await preparePostgres(url);
+    if (cloudflareLive()) {
+      const client = await openClient(url);
+      try {
+        return normalize(await client.query(text, params));
+      } finally {
+        await client.end().catch(() => undefined);
+      }
+    }
     return normalize(await pool(url).query(text, params));
   }
   const building =
     process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
-  if (published() && !building) {
+  if (liveHost() && !building) {
     throw new Error("DATABASE_URL is not set");
   }
   return normalize(await (await localDb()).query(text, params));
+}
+
+async function openClient(url: string) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  return client;
+}
+
+async function preparePostgres(url: string) {
+  if (cloudflareLive() && (process.env.DATABASE_URL?.trim() ?? "") === "") return;
+  await ensurePostgres(url);
 }
 
 function pool(url: string) {

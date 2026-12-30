@@ -9,6 +9,7 @@ import { inboundDomain } from "@/server/inbound/parse";
 import { mailConfigured, pollHouseholdMail } from "@/server/inbound/poll";
 import { gmailConfigured } from "@/server/gmail/oauth";
 import { finishGmailFilterSetup, gmailSetup } from "@/server/gmail/setup";
+import { liveHost } from "@/server/live";
 
 export default async function SetupPage({
   searchParams,
@@ -215,7 +216,7 @@ export default async function SetupPage({
           </ol>
         </section>
       )}
-      {(process.env.CURSOR_APP_ID?.trim() ?? "") === "" ? (
+      {!liveHost() ? (
         <form action="/forms" method="post" className="mt-4">
           <input type="hidden" name="intent" value="dev-confirm" />
           <input type="hidden" name="back" value="/setup" />
