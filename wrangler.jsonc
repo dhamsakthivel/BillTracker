@@ -22,6 +22,10 @@
     {
       "pattern": "myworldwisdom.com",
       "custom_domain": true
+    },
+    {
+      "pattern": "www.myworldwisdom.com",
+      "custom_domain": true
     }
   ],
   "observability": {
