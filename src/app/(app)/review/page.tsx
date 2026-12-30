@@ -9,9 +9,12 @@ import { categoryLabel, resolveCategory } from "@/lib/category";
 export default async function ReviewPage() {
   let bills;
   let mailError = "";
+  let gmailReady = false;
   try {
     const membership = await getMembership();
     if (!membership) redirect("/onboarding");
+    const { gmailConfigured } = await import("@/server/gmail/oauth");
+    gmailReady = gmailConfigured();
     const { pollHouseholdMail } = await import("@/server/inbound/poll");
     try {
       await pollHouseholdMail();
@@ -28,7 +31,11 @@ export default async function ReviewPage() {
     return (
       <div>
         {mailError ? <p className="mb-3 text-slate-600">Could not check for new mail. {mailError}</p> : null}
-        <p>No bills need review. Forward one bill to the address on Setup, then return here.</p>
+        <p>
+          {gmailReady
+            ? "No bills need review. Connect Gmail on Setup, then return here when a bill arrives."
+            : "No bills need review. Forward one bill to the address on Setup, then return here."}
+        </p>
       </div>
     );
   }

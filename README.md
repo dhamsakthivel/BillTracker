@@ -20,6 +20,7 @@ Local development uses a simulated viewer, `dev@example.com`. The published app 
 ## Locked behaviour
 
 - New bill mail arrives only through Gmail filters, then Resend.
-- Forwarded mail is placed in Needs review until the bill details are checked.
+- After the owner connects Gmail, the app creates the bill filter. If Google needs a final approval for the forwarding address, the owner confirms it.
+- The app reads the amount and due date from forwarded bill mail, then places the bill in Needs review until a person confirms it.
 - Older bills are forwarded by hand and go to Needs review.
 - Payment stays not confirmed until a person marks it paid.

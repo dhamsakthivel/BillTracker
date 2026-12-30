@@ -1,4 +1,5 @@
 import "server-only";
+import { extractBillFields } from "@/lib/bill-fields";
 import { categoryFromBillerName } from "@/lib/category";
 import { db } from "../db";
 import { safeConfirmUrl } from "../data/confirmations";
@@ -108,13 +109,16 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
   const quote = display || subject || "No text was saved.";
   const emailRow = await db().query("select id from public.inbound_emails where resend_email_id = $1", [mail.id]);
   const name = handForwarded ? forwardedBiller(display || cleaned, billerName(mail.from)) : billerName(mail.from);
+  const fields = extractBillFields(`${subject}\n${display || cleaned}`);
   await db().query(
     `insert into public.bills
       (household_id, biller_name, amount_due_cents, currency, due_on, payment_state, source, needs_review, review_reason, source_quote, inbound_email_id, category, category_locked)
-     values ($1, $2, null, 'CAD', null, 'unconfirmed', $3, true, $4, $5, $6, $7, false)`,
+     values ($1, $2, $3, 'CAD', $4, 'unconfirmed', $5, true, $6, $7, $8, $9, false)`,
     [
       household.id,
       name,
+      fields.amountDueCents,
+      fields.dueOn,
       handForwarded ? "forwarded" : "inbound",
       reason,
       quote,

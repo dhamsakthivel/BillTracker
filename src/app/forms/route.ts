@@ -17,6 +17,7 @@ import {
 } from "@/server/data/bills";
 import { saveDevConfirmation } from "@/server/data/confirmations";
 import { pollHouseholdMail } from "@/server/inbound/poll";
+import { disconnectGmail, finishGmailFilterSetup } from "@/server/gmail/setup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -120,10 +121,21 @@ export async function POST(request: Request) {
     }
     if (intent === "replace-address") {
       await replaceAddress();
+      await finishGmailFilterSetup();
       return see("/setup");
     }
     if (intent === "check-mail") {
       await pollHouseholdMail(true);
+      await finishGmailFilterSetup();
+      return see("/setup");
+    }
+    if (intent === "finish-gmail-setup") {
+      await pollHouseholdMail(true);
+      await finishGmailFilterSetup();
+      return see("/setup");
+    }
+    if (intent === "disconnect-gmail") {
+      await disconnectGmail();
       return see("/setup");
     }
     if (intent === "dev-confirm") {
