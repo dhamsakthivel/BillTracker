@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CopyAddress } from "@/components/CopyAddress";
+import { mailCheckMessage } from "@/lib/mail-check";
 import { pageLoadError } from "@/server/page-error";
 import { activeAddress, getMembership } from "@/server/data/households";
 import { openConfirmation } from "@/server/data/confirmations";
@@ -12,7 +13,14 @@ import { finishGmailFilterSetup, gmailSetup } from "@/server/gmail/setup";
 export default async function SetupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ failed?: string; gmail?: string }>;
+  searchParams: Promise<{
+    failed?: string;
+    gmail?: string;
+    checked?: string;
+    bills?: string;
+    confirm?: string;
+    mail?: string;
+  }>;
 }) {
   let membership;
   let localPart;
@@ -43,7 +51,10 @@ export default async function SetupPage({
     return pageLoadError(error);
   }
   const params = await searchParams;
-  if (params.failed && !mailError) mailError = "Could not check for new mail";
+  if (params.failed && !mailError) {
+    const detail = (params.mail ?? "").trim().slice(0, 180);
+    mailError = detail ? `Could not check for new mail. ${detail}` : "Could not check for new mail";
+  }
   const address = localPart ? `${localPart}@${inboundDomain()}` : "";
   const ready = mailConfigured();
   const gmailReady = gmailConfigured();
@@ -72,12 +83,30 @@ export default async function SetupPage({
           <form action="/forms" method="post">
             <input type="hidden" name="intent" value="check-mail" />
             <input type="hidden" name="back" value="/setup" />
-            <button className="rounded-lg border border-[#e4e6ea] px-3">Check for new mail</button>
+            <button type="submit" className="rounded-lg border border-[#e4e6ea] px-3">
+              Check for new mail
+            </button>
           </form>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="rounded-lg border border-[#e4e6ea] px-3 text-slate-400"
+          >
+            Check for new mail
+          </button>
+        )}
       </div>
       {!ready ? (
         <p className="mt-4 text-slate-600">Mail checking starts after the Resend key is added.</p>
+      ) : null}
+      {params.checked || params.bills || params.confirm ? (
+        <p className="mt-4 text-slate-600">
+          {mailCheckMessage({
+            bills: Number(params.bills) > 0 ? Number(params.bills) : 0,
+            confirmation: params.confirm === "1",
+          })}
+        </p>
       ) : null}
       {mailError ? <p className="mt-4 text-slate-600">{mailError}</p> : null}
       {params.gmail ? <p className="mt-4 text-slate-600">{params.gmail}</p> : null}

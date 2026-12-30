@@ -125,9 +125,21 @@ export async function POST(request: Request) {
       return see("/setup");
     }
     if (intent === "check-mail") {
-      await pollHouseholdMail(true);
-      await finishGmailFilterSetup();
-      return see("/setup");
+      try {
+        const result = await pollHouseholdMail(true);
+        await finishGmailFilterSetup();
+        const query = new URLSearchParams();
+        if (result.bills > 0) query.set("bills", String(result.bills));
+        if (result.confirmation) query.set("confirm", "1");
+        if (!result.bills && !result.confirmation) query.set("checked", "1");
+        return see(`/setup?${query}`);
+      } catch (error) {
+        console.error(error);
+        const detail = error instanceof Error ? error.message.slice(0, 180) : "";
+        const query = new URLSearchParams({ failed: "1" });
+        if (detail) query.set("mail", detail);
+        return see(`/setup?${query}`);
+      }
     }
     if (intent === "finish-gmail-setup") {
       await pollHouseholdMail(true);
