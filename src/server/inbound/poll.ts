@@ -17,13 +17,13 @@ export function addressList(value: unknown): string[] {
 }
 
 export async function pollHouseholdMail(force = false) {
-  if (!mailConfigured()) return { checked: false, found: 0 };
+  if (!mailConfigured()) return { checked: false, found: 0, bills: 0, confirmation: false };
   const household = await requireHousehold();
   const localPart = await activeAddress();
-  if (!localPart) return { checked: true, found: 0 };
+  if (!localPart) return { checked: true, found: 0, bills: 0, confirmation: false };
   const now = Date.now();
   const previous = lastPoll.get(household.id) ?? 0;
-  if (!force && now - previous < 20_000) return { checked: true, found: 0 };
+  if (!force && now - previous < 20_000) return { checked: true, found: 0, bills: 0, confirmation: false };
   lastPoll.set(household.id, now);
 
   const resend = new Resend(process.env.RESEND_API_KEY);
@@ -37,6 +37,8 @@ export async function pollHouseholdMail(force = false) {
   }
 
   let found = 0;
+  let bills = 0;
+  let confirmation = false;
   for (const item of listed.data.data ?? []) {
     const full = await resend.emails.receiving.get(item.id);
     if (full.error || !full.data) continue;
@@ -54,6 +56,8 @@ export async function pollHouseholdMail(force = false) {
       received_for: addressList(mail.received_for),
     });
     if (result !== "duplicate") found += 1;
+    if (result === "review") bills += 1;
+    if (result === "confirmation") confirmation = true;
   }
-  return { checked: true, found };
+  return { checked: true, found, bills, confirmation };
 }
