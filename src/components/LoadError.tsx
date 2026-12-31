@@ -12,6 +12,9 @@ export function loadErrorMessage(error: unknown) {
   const text = error instanceof Error ? error.message : "";
   if (text === "Sign in required") return "The app could not confirm your Grok Build sign-in. Reload the page.";
   if (text === "DATABASE_URL is not set") return "The app database is not connected yet. Reload in a moment.";
+  if (text.toLowerCase().includes("too many subrequests")) {
+    return "This page checked too much mail in one load. Reload the page.";
+  }
   return "The household data could not be loaded. Reload the page.";
 }
 
