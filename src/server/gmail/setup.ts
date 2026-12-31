@@ -9,6 +9,7 @@ import {
   type GmailSetupStatus,
 } from "@/lib/gmail-filter";
 import { requireHousehold } from "../data/households";
+import { gmailSettingsBody } from "@/lib/gmail-response";
 import { inboundDomain } from "../inbound/parse";
 import { db } from "../db";
 import { decryptSecret, encryptSecret } from "./crypto";
@@ -112,10 +113,12 @@ export async function finishGmailFilterSetupFor(householdId: string) {
           (filter.criteria?.query ?? "").trim() === BILL_FILTER_QUERY &&
           (filter.action?.forward ?? "").trim().toLowerCase() === address.toLowerCase(),
       );
+      await stopAccountForwarding(accessToken, address);
       await saveStatus(householdId, "filter_ready", "Bill mail forwards to this household.", existing?.id ?? null);
       return;
     }
     const created = await createBillFilter(accessToken, address);
+    await stopAccountForwarding(accessToken, address);
     await saveStatus(householdId, "filter_ready", "Bill mail forwards to this household.", created.id ?? null);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Gmail filter setup failed";
@@ -160,9 +163,27 @@ async function gmailGet(accessToken: string, path: string) {
   const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/settings/${path}`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  const body = (await response.json()) as { error?: { message?: string } };
+  const body = gmailSettingsBody(response.status, await response.text());
   if (!response.ok) throw new Error(body.error?.message || "Gmail did not return settings");
   return body;
+}
+
+async function stopAccountForwarding(accessToken: string, address: string) {
+  const current = (await gmailGet(accessToken, "autoForwarding")) as {
+    enabled?: boolean;
+    emailAddress?: string;
+  };
+  if (!current.enabled) return;
+  if ((current.emailAddress ?? "").trim().toLowerCase() !== address.trim().toLowerCase()) return;
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/settings/autoForwarding", {
+    method: "PUT",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ enabled: false }),
+  });
+  if (!response.ok) return;
 }
 
 async function listForwardingAddresses(accessToken: string) {
@@ -188,7 +209,9 @@ async function tryCreateForwardingAddress(accessToken: string, address: string) 
     },
     body: JSON.stringify({ forwardingEmail: address }),
   });
-  const body = (await response.json()) as ForwardingAddress & { error?: { message?: string } };
+  const body = gmailSettingsBody(response.status, await response.text()) as ForwardingAddress & {
+    error?: { message?: string };
+  };
   if (!response.ok) {
     return {
       address: null,
@@ -229,7 +252,10 @@ async function createBillFilter(accessToken: string, address: string) {
       action: { forward: address },
     }),
   });
-  const body = (await response.json()) as { id?: string; error?: { message?: string } };
+  const body = gmailSettingsBody(response.status, await response.text()) as {
+    id?: string;
+    error?: { message?: string };
+  };
   if (!response.ok) throw new Error(body.error?.message || "Gmail did not create the bill filter");
   return body;
 }
