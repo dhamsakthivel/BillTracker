@@ -39,23 +39,31 @@ export default async function SetupPage({
         const detail = error instanceof Error ? error.message : "";
         mailError = detail ? `Could not check for new mail. ${detail}` : "Could not check for new mail";
       }
-      confirmation = await openConfirmation();
-      if (confirmation && !confirmation.expired) {
-        try {
-          if (await confirmGoogleForwarding(confirmation.confirm_url)) {
-            await closeOpenConfirmations(membership.id);
-            confirmation = await openConfirmation();
+      try {
+        confirmation = await openConfirmation();
+        if (confirmation && !confirmation.expired) {
+          try {
+            if (await confirmGoogleForwarding(confirmation.confirm_url)) {
+              await closeOpenConfirmations(membership.id);
+              confirmation = await openConfirmation();
+            }
+          } catch (error) {
+            console.error(error);
           }
+        }
+        try {
+          await finishGmailFilterSetup();
         } catch (error) {
           console.error(error);
         }
-      }
-      try {
-        await finishGmailFilterSetup();
+        gmail = await gmailSetup();
       } catch (error) {
         console.error(error);
+        if (!mailError) {
+          const detail = error instanceof Error ? error.message : "";
+          mailError = detail ? `Could not finish Gmail setup. ${detail}` : "Could not finish Gmail setup.";
+        }
       }
-      gmail = await gmailSetup();
     } else {
       confirmation = await openConfirmation();
     }
