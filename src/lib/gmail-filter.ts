@@ -19,6 +19,17 @@ export type GmailSetupStatus =
   | "filter_ready"
   | "error";
 
+export function forwardingCreateNeedsOwner(status: number, message: string) {
+  const text = message.toLowerCase();
+  return (
+    status === 403 ||
+    text.includes("insufficient authentication scopes") ||
+    text.includes("service account") ||
+    text.includes("domain-wide") ||
+    text.includes("domain wide")
+  );
+}
+
 export function forwardingState(addresses: ForwardingAddress[], householdAddress: string) {
   const match = addresses.find(
     (row) => row.forwardingEmail.trim().toLowerCase() === householdAddress.trim().toLowerCase(),

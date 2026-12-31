@@ -148,12 +148,18 @@ export default async function HomePage() {
           <h2 className="font-semibold">See your first bill</h2>
           <p className="mt-2 text-slate-600">
             {gmailReady
-              ? "Connect Gmail on Setup. New bill mail is read here and waits in Needs review."
+              ? "Connect Gmail on Setup. The app sets up bill forwarding."
               : "Forward one bill email to this address. Then open Needs review."}
           </p>
-          {address ? <p className="mt-3 break-all font-medium">{address}</p> : null}
+          {gmailReady ? null : address ? <p className="mt-3 break-all font-medium">{address}</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
-            {address ? <CopyAddress address={address} /> : null}
+            {gmailReady ? (
+              <Link href="/setup" className="inline-flex items-center rounded-lg bg-[#0b5d63] px-3 text-white">
+                Open Setup
+              </Link>
+            ) : address ? (
+              <CopyAddress address={address} />
+            ) : null}
             <Link href="/review" className="inline-flex items-center rounded-lg border border-[#e4e6ea] px-3">
               Open Needs review
             </Link>
