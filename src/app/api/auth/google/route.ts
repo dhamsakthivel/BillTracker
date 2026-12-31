@@ -1,5 +1,6 @@
 import { startGoogleLogin } from "@/server/google-login";
 import { stateCookie } from "@/server/accounts";
+import { requestIsHttps } from "@/lib/public-host";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const back = intent === "signup" ? "/create-account" : "/login";
   try {
     const started = await startGoogleLogin(request, intent);
-    const secure = url.protocol === "https:";
+    const secure = requestIsHttps(request);
     return new Response(null, {
       status: 303,
       headers: {

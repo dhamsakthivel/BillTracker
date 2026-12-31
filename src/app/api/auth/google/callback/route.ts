@@ -9,6 +9,7 @@ import {
 } from "@/server/accounts";
 import { safeEqual } from "@/server/crypto";
 import { finishGoogleLogin } from "@/server/google-login";
+import { requestIsHttps } from "@/lib/public-host";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +22,7 @@ function redirect(location: string, cookies: string[]) {
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const secure = url.protocol === "https:";
+  const secure = requestIsHttps(request);
   const clear = [clearStateCookie(secure)];
   if (url.searchParams.get("error")) {
     return redirect("/login?error=Google%20sign-in%20was%20cancelled", clear);
