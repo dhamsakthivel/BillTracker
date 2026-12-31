@@ -6,6 +6,20 @@ export const BILL_FILTER_QUERY =
 
 export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
 
+export const GMAIL_SETTINGS_MISSING =
+  "Google did not allow Gmail settings. Disconnect Gmail, connect again, and allow settings and filters.";
+
+export function gmailSettingsGranted(scope: string | undefined) {
+  const granted = scope?.trim() ?? "";
+  if (!granted) return true;
+  return granted.split(/\s+/).includes(GMAIL_SETTINGS_SCOPE);
+}
+
+export function gmailSetupError(message: string) {
+  if (message.toLowerCase().includes("insufficient authentication scopes")) return GMAIL_SETTINGS_MISSING;
+  return message;
+}
+
 export type ForwardingAddress = {
   forwardingEmail: string;
   verificationStatus: string;

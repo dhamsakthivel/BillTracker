@@ -5,6 +5,7 @@ import {
   previousBillFilterIds,
   forwardingCreateNeedsOwner,
   forwardingState,
+  gmailSetupError,
   type ForwardingAddress,
   type GmailSetupStatus,
 } from "@/lib/gmail-filter";
@@ -121,7 +122,7 @@ export async function finishGmailFilterSetupFor(householdId: string) {
     await stopAccountForwarding(accessToken, address);
     await saveStatus(householdId, "filter_ready", "Bill mail forwards to this household.", created.id ?? null);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "Gmail filter setup failed";
+    const detail = gmailSetupError(error instanceof Error ? error.message : "Gmail filter setup failed");
     await saveStatus(householdId, "error", detail);
   }
 }

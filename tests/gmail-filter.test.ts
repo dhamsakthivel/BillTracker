@@ -2,9 +2,13 @@ import { expect, test } from "vitest";
 import {
   BILL_FILTER_QUERY,
   PREVIOUS_BILL_FILTER_QUERY,
+  GMAIL_SETTINGS_MISSING,
+  GMAIL_SETTINGS_SCOPE,
   filterAlreadyForwards,
   forwardingCreateNeedsOwner,
   forwardingState,
+  gmailSettingsGranted,
+  gmailSetupError,
   previousBillFilterIds,
 } from "../src/lib/gmail-filter";
 import { gmailSettingsBody } from "../src/lib/gmail-response";
@@ -34,6 +38,14 @@ test("an earlier bill filter is marked for replacement", () => {
       address,
     ),
   ).toEqual(["old"]);
+});
+
+test("a Gmail connection without settings access is rejected", () => {
+  expect(gmailSettingsGranted(undefined)).toBe(true);
+  expect(gmailSettingsGranted(`openid email ${GMAIL_SETTINGS_SCOPE}`)).toBe(true);
+  expect(gmailSettingsGranted("openid email profile")).toBe(false);
+  expect(gmailSetupError("Request had insufficient authentication scopes.")).toBe(GMAIL_SETTINGS_MISSING);
+  expect(gmailSetupError("Gmail did not create the bill filter")).toBe("Gmail did not create the bill filter");
 });
 
 test("personal Gmail create failures ask the owner to add the address", () => {
