@@ -1,4 +1,4 @@
-export const INBOUND_DOMAIN_DEFAULT = "kiarpi.resend.app";
+export const INBOUND_DOMAIN_DEFAULT = "bills.myworldwisdom.com";
 
 export function inboundDomain() {
   return (process.env.INBOUND_DOMAIN?.trim() || INBOUND_DOMAIN_DEFAULT).toLowerCase();

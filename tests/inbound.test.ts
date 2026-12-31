@@ -8,10 +8,16 @@ import {
   extractConfirmCode,
   extractConfirmUrl,
   householdLocalPart,
+  inboundDomain,
   isGoogleForwardingMail,
   matchingLocalParts,
   reviewReason,
 } from "../src/server/inbound/parse";
+
+test("household mail uses the bills receiving domain", () => {
+  expect(inboundDomain()).toBe("bills.myworldwisdom.com");
+  expect(householdLocalPart("h-abc@bills.myworldwisdom.com")).toBe("h-abc");
+});
 
 test("household lookup uses the receiving domain", () => {
   expect(householdLocalPart("h-abc@kiarpi.resend.app", "kiarpi.resend.app")).toBe("h-abc");
