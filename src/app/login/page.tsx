@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { GoogleAuthForm } from "@/components/GoogleAuthForm";
 import { getUser } from "@/server/auth";
 import { googleLoginConfigured, loginRedirectUri } from "@/server/google-login";
+import { liveHost } from "@/server/live";
+import { requestFromHeaders } from "@/server/request-url";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +14,8 @@ export default async function LoginPage({
 }) {
   if (await getUser()) redirect("/home");
   const params = await searchParams;
-  const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
-  const request = new Request("http://127.0.0.1/login");
-  const googleReady =
-    googleLoginConfigured() &&
-    (published ? Boolean(process.env.GOOGLE_LOGIN_REDIRECT_URI?.trim()) : Boolean(loginRedirectUri(request)));
+  const request = await requestFromHeaders("/login");
+  const googleReady = googleLoginConfigured() && Boolean(loginRedirectUri(request));
   return (
     <GoogleAuthForm
       title="Log in"
@@ -24,7 +23,7 @@ export default async function LoginPage({
       intent="login"
       error={params.error}
       googleReady={googleReady}
-      localSignIn={!published}
+      localSignIn={!liveHost()}
       otherHref="/create-account"
       otherLabel="Create an account"
     />

@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bill-tracker",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "bill-tracker"
+    }
+  ],
+  "vars": {
+    "BILL_TRACKER_LIVE": "1"
+  },
+  "routes": [
+    {
+      "pattern": "myworldwisdom.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

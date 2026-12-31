@@ -2,12 +2,9 @@ import "server-only";
 import { headers } from "next/headers";
 import { getIdentity } from "../../cursor/identity";
 import { accountForSession, cookieValue, SESSION_COOKIE } from "./accounts";
+import { grokPublished } from "./live";
 
 export type SessionUser = { id: string; email: string; stage: string };
-
-function published() {
-  return (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
-}
 
 export async function getUser(): Promise<SessionUser | null> {
   const headerList = await headers();
@@ -15,7 +12,7 @@ export async function getUser(): Promise<SessionUser | null> {
   if (session) {
     return { id: session.id, email: session.email, stage: "production" };
   }
-  if (!published()) return null;
+  if (!grokPublished()) return null;
   const identity = await getIdentity(headerList);
   if (!identity.verified || identity.kind !== "person") return null;
   return {

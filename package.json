@@ -14,13 +14,16 @@
     "test": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest run",
     "test:watch": "vitest",
     "db:migrate": "node scripts/migrate.mjs",
-    "db:rls": "node scripts/rls-test.mjs"
+    "db:rls": "node scripts/rls-test.mjs",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy:cloudflare": "node scripts/cloudflare-deploy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
     "@date-fns/tz": "1.5.0",
     "@electric-sql/pglite": "^0.6.4",
     "@hookform/resolvers": "7.0.29",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.121.0",
     "date-fns": "4.4.0",
@@ -48,6 +51,11 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.0",
     "typescript": "6.0.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261217.1": true
   }
 }

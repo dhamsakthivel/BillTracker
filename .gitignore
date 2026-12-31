@@ -10,4 +10,7 @@ test-results
 *.log
 *.tsbuildinfo
 .pglite/
+.open-next/
+.wrangler/
+.dev.vars
 .DS_Store

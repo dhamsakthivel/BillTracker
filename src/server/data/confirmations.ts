@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "../db";
+import { liveHost } from "../live";
 import { requireHousehold } from "./households";
 
 export async function openConfirmation() {
@@ -48,7 +49,7 @@ export function safeConfirmUrl(value: string) {
 }
 
 export async function saveDevConfirmation() {
-  if ((process.env.CURSOR_APP_ID?.trim() ?? "") !== "") throw new Error("Not available");
+  if (liveHost()) throw new Error("Not available");
   const household = await requireHousehold();
   if (household.role !== "owner") throw new Error("Only the owner can confirm forwarding");
   await db().query(
