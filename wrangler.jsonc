@@ -17,7 +17,8 @@
     }
   ],
   "vars": {
-    "BILL_TRACKER_LIVE": "1"
+    "BILL_TRACKER_LIVE": "1",
+    "INBOUND_DOMAIN": "bills.myworldwisdom.com"
   },
   "routes": [
     {

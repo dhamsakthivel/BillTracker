@@ -8,10 +8,16 @@ import {
   extractConfirmCode,
   extractConfirmUrl,
   householdLocalPart,
+  inboundDomain,
   isGoogleForwardingMail,
   matchingLocalParts,
   reviewReason,
 } from "../src/server/inbound/parse";
+
+test("household mail uses the bills receiving domain", () => {
+  expect(inboundDomain()).toBe("bills.myworldwisdom.com");
+  expect(householdLocalPart("h-abc@bills.myworldwisdom.com")).toBe("h-abc");
+});
 
 test("household lookup uses the receiving domain", () => {
   expect(householdLocalPart("h-abc@kiarpi.resend.app", "kiarpi.resend.app")).toBe("h-abc");
@@ -82,4 +88,7 @@ test("saved bill mail keeps the full message and the sender address", () => {
   expect(
     displayMailText("Short note", "<p>Your power bill summary</p><p>Amount due: $325.76</p><p>Due on: 01/04/2027</p>"),
   ).toContain("Amount due: $325.76");
+  expect(
+    displayMailText('From: Resend <a href="mailto:security@notifications.resend.com">security@notifications.resend.com</a>', null),
+  ).toBe("From: Resend security@notifications.resend.com");
 });

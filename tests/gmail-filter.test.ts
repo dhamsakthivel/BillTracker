@@ -7,6 +7,7 @@ import {
   forwardingState,
   previousBillFilterIds,
 } from "../src/lib/gmail-filter";
+import { gmailSettingsBody } from "../src/lib/gmail-response";
 
 test("forwarding address state follows Gmail verification", () => {
   const address = "h-abc@kiarpi.resend.app";
@@ -41,6 +42,12 @@ test("personal Gmail create failures ask the owner to add the address", () => {
     forwardingCreateNeedsOwner(403, "Access restricted to service accounts that have been delegated domain-wide authority"),
   ).toBe(true);
   expect(forwardingCreateNeedsOwner(500, "backend error")).toBe(false);
+});
+
+test("an empty Gmail settings response is treated as no saved addresses", () => {
+  expect(gmailSettingsBody(204, "")).toEqual({});
+  expect(gmailSettingsBody(200, "")).toEqual({});
+  expect(gmailSettingsBody(200, '{"forwardingAddresses":[]}')).toEqual({ forwardingAddresses: [] });
 });
 
 test("an existing bill filter is reused", () => {
