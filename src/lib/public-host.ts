@@ -1,4 +1,5 @@
 const PUBLIC_HOSTS = new Set(["myworldwisdom.com", "www.myworldwisdom.com"]);
+const GROK_APP_HOST = "home-bill-tracker.apps.grok.bot";
 
 export function allowedPublicHost(hostname: string) {
   const host = hostname.trim().toLowerCase();
@@ -9,15 +10,50 @@ export function allowedPublicHost(hostname: string) {
   );
 }
 
-function callbackUrl(request: Request, path: string) {
-  const url = new URL(request.url);
-  if (url.hostname === "127.0.0.1" || url.hostname === "localhost") {
-    return `${url.origin}${path}`;
+function hostnameOf(value: string | null) {
+  const raw = value?.split(",")[0]?.trim() ?? "";
+  if (!raw) return "";
+  try {
+    return new URL(raw.includes("://") ? raw : `https://${raw}`).hostname.toLowerCase();
+  } catch {
+    return "";
   }
-  if (allowedPublicHost(url.hostname)) {
-    return `https://${url.hostname}${path}`;
+}
+
+function localHost(hostname: string) {
+  return hostname === "127.0.0.1" || hostname === "localhost";
+}
+
+export function publicHostname(request: Request) {
+  const requestHost = new URL(request.url).hostname.toLowerCase();
+  const candidates = [
+    requestHost,
+    hostnameOf(request.headers.get("origin")),
+    hostnameOf(request.headers.get("x-forwarded-host")),
+    hostnameOf(request.headers.get("host")),
+  ];
+  for (const host of candidates) {
+    if (localHost(host) || allowedPublicHost(host)) return host;
   }
+  if ((process.env.CURSOR_APP_ID?.trim() ?? "") !== "") return GROK_APP_HOST;
   return "";
+}
+
+function callbackUrl(request: Request, path: string) {
+  const host = publicHostname(request);
+  if (!host) return "";
+  if (localHost(host)) {
+    const url = new URL(request.url);
+    const origin = localHost(url.hostname) ? url.origin : `http://${host}`;
+    return `${origin}${path}`;
+  }
+  return `https://${host}${path}`;
+}
+
+export function requestIsHttps(request: Request) {
+  const host = publicHostname(request);
+  if (host && !localHost(host)) return true;
+  return new URL(request.url).protocol === "https:";
 }
 
 export function googleCallbackUrl(request: Request) {

@@ -27,6 +27,26 @@ test("Google callback stays on the public host", () => {
   expect(googleCallbackUrl(new Request("https://evil.example/login"))).toBe("");
 });
 
+test("the published app keeps its callback when the host sees an internal address", () => {
+  const previous = process.env.CURSOR_APP_ID;
+  process.env.CURSOR_APP_ID = "app_test";
+  try {
+    const internal = new Request("https://internal.example/api/auth/google");
+    expect(googleCallbackUrl(internal)).toBe(
+      "https://home-bill-tracker.apps.grok.bot/api/auth/google/callback",
+    );
+    expect(gmailCallbackUrl(internal)).toBe(
+      "https://home-bill-tracker.apps.grok.bot/api/gmail/callback",
+    );
+    expect(
+      redirectForRequest(internal, "/api/auth/google/callback", "https://myworldwisdom.com/api/gmail/callback"),
+    ).toBe("https://home-bill-tracker.apps.grok.bot/api/auth/google/callback");
+  } finally {
+    if (previous === undefined) delete process.env.CURSOR_APP_ID;
+    else process.env.CURSOR_APP_ID = previous;
+  }
+});
+
 test("a saved redirect on another host or path is ignored", () => {
   const grok = new Request("https://home-bill-tracker.apps.grok.bot/api/auth/google");
   expect(
