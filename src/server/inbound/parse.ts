@@ -51,7 +51,7 @@ function htmlToMailText(html: string) {
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/<\s*br\s*\/?>/gi, "\n")
       .replace(/<\/\s*(p|div|tr|h[1-6]|li|table|section|header|footer|blockquote)\s*>/gi, "\n")
-      .replace(/<\/?[a-zA-Z][^>]*>/g, (tag) => (tag.includes("@") ? tag : " ")),
+      .replace(/<\/?[a-zA-Z][^>]*>/g, (tag) => (/^<\/?[^@\s>]+@[^@\s>]+\.[^@\s>]+>$/.test(tag) ? tag : " ")),
   );
 }
 
@@ -67,7 +67,7 @@ function tidyMailLines(value: string) {
 }
 
 export function displayMailText(text: string | null | undefined, html: string | null | undefined) {
-  const plain = text?.trim() ? tidyMailLines(decodeMailEntities(text)) : "";
+  const plain = text?.trim() ? tidyMailLines(htmlToMailText(text)) : "";
   const rich = html?.trim() ? tidyMailLines(htmlToMailText(html)) : "";
   if (rich.length > plain.length) return rich;
   return plain || rich;
