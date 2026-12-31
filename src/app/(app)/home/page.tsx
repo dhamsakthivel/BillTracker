@@ -16,7 +16,6 @@ export default async function HomePage() {
   let subs;
   let address = "";
   let mailError = "";
-  let gmailReady = false;
   try {
     const { activeAddress, getMembership } = await import("@/server/data/households");
     const { inboundDomain } = await import("@/server/inbound/parse");
@@ -24,8 +23,6 @@ export default async function HomePage() {
     if (!membership) redirect("/onboarding");
     const localPart = await activeAddress();
     address = localPart ? `${localPart}@${inboundDomain()}` : "";
-    const { gmailConfigured } = await import("@/server/gmail/oauth");
-    gmailReady = gmailConfigured();
     const { pollHouseholdMail } = await import("@/server/inbound/poll");
     try {
       await pollHouseholdMail();
@@ -147,19 +144,14 @@ export default async function HomePage() {
         <div className="mt-8 rounded-lg border border-[#e4e6ea] p-4">
           <h2 className="font-semibold">See your first bill</h2>
           <p className="mt-2 text-slate-600">
-            {gmailReady
-              ? "Connect Gmail on Setup. The app sets up bill forwarding."
-              : "Forward one bill email to this address. Then open Needs review."}
+            Create a mailbox filter on Setup so bill mail arrives here. Then open Needs review.
           </p>
-          {gmailReady ? null : address ? <p className="mt-3 break-all font-medium">{address}</p> : null}
+          {address ? <p className="mt-3 break-all font-medium">{address}</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
-            {gmailReady ? (
-              <Link href="/setup" className="inline-flex items-center rounded-lg bg-[#0b5d63] px-3 text-white">
-                Open Setup
-              </Link>
-            ) : address ? (
-              <CopyAddress address={address} />
-            ) : null}
+            <Link href="/setup" className="inline-flex items-center rounded-lg bg-[#0b5d63] px-3 text-white">
+              Open Setup
+            </Link>
+            {address ? <CopyAddress address={address} /> : null}
             <Link href="/review" className="inline-flex items-center rounded-lg border border-[#e4e6ea] px-3">
               Open Needs review
             </Link>

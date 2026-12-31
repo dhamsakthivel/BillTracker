@@ -17,7 +17,6 @@ import {
 } from "@/server/data/bills";
 import { saveDevConfirmation } from "@/server/data/confirmations";
 import { pollHouseholdMail } from "@/server/inbound/poll";
-import { disconnectGmail, finishGmailFilterSetup } from "@/server/gmail/setup";
 import { getUser } from "@/server/auth";
 
 export const dynamic = "force-dynamic";
@@ -123,17 +122,18 @@ export async function POST(request: Request) {
     }
     if (intent === "replace-address") {
       await replaceAddress();
-      await finishGmailFilterSetup();
       return see("/setup");
     }
     if (intent === "check-mail") {
       try {
         const result = await pollHouseholdMail(true);
-        await finishGmailFilterSetup();
         const query = new URLSearchParams();
+        const fromDate = text(form, "from").trim();
+        if (fromDate) query.set("from", fromDate);
+        if (!result.checked) query.set("mailoff", "1");
         if (result.bills > 0) query.set("bills", String(result.bills));
         if (result.confirmation) query.set("confirm", "1");
-        if (!result.bills && !result.confirmation) query.set("checked", "1");
+        if (result.checked && !result.bills && !result.confirmation) query.set("checked", "1");
         return see(`/setup?${query}`);
       } catch (error) {
         console.error(error);
@@ -142,15 +142,6 @@ export async function POST(request: Request) {
         if (detail) query.set("mail", detail);
         return see(`/setup?${query}`);
       }
-    }
-    if (intent === "finish-gmail-setup") {
-      await pollHouseholdMail(true);
-      await finishGmailFilterSetup();
-      return see("/setup");
-    }
-    if (intent === "disconnect-gmail") {
-      await disconnectGmail();
-      return see("/setup");
     }
     if (intent === "dev-confirm") {
       await saveDevConfirmation();

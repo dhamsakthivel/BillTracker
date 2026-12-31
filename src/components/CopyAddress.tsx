@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 
-export function CopyAddress({ address }: { address: string }) {
+export function CopyAddress({
+  address,
+  label = "Copy address",
+}: {
+  address: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -13,7 +19,7 @@ export function CopyAddress({ address }: { address: string }) {
         setCopied(true);
       }}
     >
-      {copied ? "Copied" : "Copy address"}
+      {copied ? "Copied" : label}
     </button>
   );
 }
