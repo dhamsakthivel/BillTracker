@@ -1,18 +1,18 @@
 import "server-only";
-import { googleCallbackUrl } from "@/lib/public-host";
+import { googleCallbackUrl, redirectForRequest } from "@/lib/public-host";
 import { randomToken } from "./crypto";
 import { saveLoginState, type LoginIntent } from "./accounts";
-import { grokPublished } from "./live";
 
 export function googleLoginConfigured() {
   return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
 }
 
 export function loginRedirectUri(request: Request) {
-  const configured = process.env.GOOGLE_LOGIN_REDIRECT_URI?.trim() ?? "";
-  if (configured) return configured;
-  if (grokPublished()) return "";
-  return googleCallbackUrl(request);
+  return redirectForRequest(
+    request,
+    "/api/auth/google/callback",
+    process.env.GOOGLE_LOGIN_REDIRECT_URI?.trim() ?? "",
+  ) || googleCallbackUrl(request);
 }
 
 export async function startGoogleLogin(request: Request, intent: LoginIntent) {

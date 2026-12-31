@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const state = url.searchParams.get("state") ?? "";
   try {
     if (!code || !state) throw new Error("Gmail connection was incomplete");
-    const connected = await finishGmailConnect(code, state);
+    const connected = await finishGmailConnect(request, code, state);
     await saveGmailConnection(connected.email, connected.refreshToken);
     return new Response(null, { status: 303, headers: { Location: "/setup" } });
   } catch (caught) {
