@@ -1,24 +1,29 @@
 import "server-only";
-import { GMAIL_SETTINGS_MISSING, GMAIL_SETTINGS_SCOPE, gmailSettingsGranted } from "@/lib/gmail-filter";
+import { GMAIL_SETTINGS_MISSING, GMAIL_SETTINGS_SCOPE, gmailSettingsGranted, gmailSetupError } from "@/lib/gmail-filter";
+import { gmailCallbackUrl, redirectForRequest } from "@/lib/public-host";
+import { gmailSettingsBody } from "@/lib/gmail-response";
 import { hashToken, randomToken } from "../crypto";
 import { db } from "../db";
 import { requireHousehold } from "../data/households";
 import { requireUser } from "../auth";
 
 export function gmailConfigured() {
-  return Boolean(
-    process.env.GOOGLE_CLIENT_ID?.trim() &&
-      process.env.GOOGLE_CLIENT_SECRET?.trim() &&
-      redirectUri(),
-  );
+  return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
 }
 
-export function redirectUri() {
+export function redirectUri(request?: Request) {
+  if (request) {
+    return (
+      redirectForRequest(request, "/api/gmail/callback", process.env.GOOGLE_REDIRECT_URI?.trim() ?? "") ||
+      gmailCallbackUrl(request)
+    );
+  }
   return process.env.GOOGLE_REDIRECT_URI?.trim() ?? "";
 }
 
-export async function startGmailConnect() {
-  if (!gmailConfigured()) throw new Error("Gmail connection is not configured");
+export async function startGmailConnect(request: Request) {
+  const redirect = redirectUri(request);
+  if (!gmailConfigured() || !redirect) throw new Error("Gmail connection is not configured");
   const user = await requireUser();
   const household = await requireHousehold();
   if (household.role !== "owner") throw new Error("Only the owner can connect Gmail");
@@ -31,7 +36,7 @@ export async function startGmailConnect() {
   );
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID!.trim());
-  url.searchParams.set("redirect_uri", redirectUri());
+  url.searchParams.set("redirect_uri", redirect);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
@@ -41,8 +46,9 @@ export async function startGmailConnect() {
   return url.toString();
 }
 
-export async function finishGmailConnect(code: string, state: string) {
-  if (!gmailConfigured()) throw new Error("Gmail connection is not configured");
+export async function finishGmailConnect(request: Request, code: string, state: string) {
+  const redirect = redirectUri(request);
+  if (!gmailConfigured() || !redirect) throw new Error("Gmail connection is not configured");
   const user = await requireUser();
   const household = await requireHousehold();
   const saved = await db().query(
@@ -56,7 +62,7 @@ export async function finishGmailConnect(code: string, state: string) {
     code,
     client_id: process.env.GOOGLE_CLIENT_ID!.trim(),
     client_secret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
-    redirect_uri: redirectUri(),
+    redirect_uri: redirect,
     grant_type: "authorization_code",
   });
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -73,6 +79,7 @@ export async function finishGmailConnect(code: string, state: string) {
   if (!response.ok || !token.access_token) throw new Error("Google did not complete the Gmail connection");
   if (!token.refresh_token) throw new Error("Google did not return a saved Gmail connection. Connect again.");
   if (!gmailSettingsGranted(token.scope)) throw new Error(GMAIL_SETTINGS_MISSING);
+  await assertGmailSettingsAccess(token.access_token);
   const profile = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { authorization: `Bearer ${token.access_token}` },
   });
@@ -97,4 +104,13 @@ export async function accessTokenFromRefresh(refreshToken: string) {
   if (!response.ok || !token.access_token) throw new Error("Gmail connection expired. Connect Gmail again.");
   if (!gmailSettingsGranted(token.scope)) throw new Error(GMAIL_SETTINGS_MISSING);
   return token.access_token;
+}
+
+async function assertGmailSettingsAccess(accessToken: string) {
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses", {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  if (response.ok || response.status === 204) return;
+  const body = gmailSettingsBody(response.status, await response.text());
+  throw new Error(gmailSetupError(body.error?.message || GMAIL_SETTINGS_MISSING));
 }

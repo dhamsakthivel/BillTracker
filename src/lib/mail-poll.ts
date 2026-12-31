@@ -1,4 +1,4 @@
-import { matchingLocalParts } from "@/server/inbound/parse";
+import { isGoogleForwardingMail, matchingLocalParts } from "@/server/inbound/parse";
 
 export const MAIL_LIST_LIMIT = 20;
 export const MAIL_FETCH_LIMIT = 4;
@@ -18,18 +18,25 @@ export function mailBelongsToHousehold(recipients: string[], localPart: string) 
   return matchingLocalParts(recipients).includes(localPart);
 }
 
+function isForwardingListItem(item: { from?: unknown; subject?: unknown }) {
+  const from = typeof item.from === "string" ? item.from : "";
+  const subject = typeof item.subject === "string" ? item.subject : "";
+  return isGoogleForwardingMail(from, subject);
+}
+
 export function mailIdsToFetch(
-  items: { id: string; to?: unknown; received_for?: unknown }[],
+  items: { id: string; to?: unknown; received_for?: unknown; from?: unknown; subject?: unknown }[],
   localPart: string,
   processedIds: Set<string>,
   fetchLimit = MAIL_FETCH_LIMIT,
 ) {
-  const ids: string[] = [];
-  for (const item of items) {
-    if (!item.id || processedIds.has(item.id)) continue;
-    if (!mailBelongsToHousehold(mailRecipients(item), localPart)) continue;
-    ids.push(item.id);
-    if (ids.length >= fetchLimit) break;
-  }
-  return ids;
+  const pending = items.filter((item) => {
+    if (!item.id || processedIds.has(item.id)) return false;
+    return mailBelongsToHousehold(mailRecipients(item), localPart);
+  });
+  const ordered = [
+    ...pending.filter((item) => isForwardingListItem(item)),
+    ...pending.filter((item) => !isForwardingListItem(item)),
+  ];
+  return ordered.slice(0, fetchLimit).map((item) => item.id);
 }

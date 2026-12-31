@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   BILL_FILTER_QUERY,
+  EARLIER_BILL_FILTER_QUERY,
   PREVIOUS_BILL_FILTER_QUERY,
   GMAIL_SETTINGS_MISSING,
   GMAIL_SETTINGS_SCOPE,
@@ -24,20 +25,24 @@ test("forwarding address state follows Gmail verification", () => {
   ).toBe("accepted");
 });
 
-test("the bill filter also catches insurance premium and renewal mail", () => {
+test("the bill filter also catches insurance premium, renewal, and payment reminder mail", () => {
   expect(BILL_FILTER_QUERY).toContain("premium");
   expect(BILL_FILTER_QUERY).toContain("renewal");
   expect(BILL_FILTER_QUERY).toContain("insurance");
+  expect(BILL_FILTER_QUERY).toContain("payment reminder");
 });
 
 test("an earlier bill filter is marked for replacement", () => {
   const address = "h-abc@kiarpi.resend.app";
   expect(
     previousBillFilterIds(
-      [{ id: "old", criteria: { query: PREVIOUS_BILL_FILTER_QUERY }, action: { forward: address } }],
+      [
+        { id: "old", criteria: { query: PREVIOUS_BILL_FILTER_QUERY }, action: { forward: address } },
+        { id: "earlier", criteria: { query: EARLIER_BILL_FILTER_QUERY }, action: { forward: address } },
+      ],
       address,
     ),
-  ).toEqual(["old"]);
+  ).toEqual(["old", "earlier"]);
 });
 
 test("a Gmail connection without settings access is rejected", () => {
@@ -49,7 +54,7 @@ test("a Gmail connection without settings access is rejected", () => {
 });
 
 test("personal Gmail create failures ask the owner to add the address", () => {
-  expect(forwardingCreateNeedsOwner(403, "Request had insufficient authentication scopes.")).toBe(true);
+  expect(forwardingCreateNeedsOwner(403, "Request had insufficient authentication scopes.")).toBe(false);
   expect(
     forwardingCreateNeedsOwner(403, "Access restricted to service accounts that have been delegated domain-wide authority"),
   ).toBe(true);

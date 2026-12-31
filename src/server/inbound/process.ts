@@ -91,9 +91,10 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
        where household_id = $1`,
       [household.id],
     );
-    const validOpen = prior.rows.some((row) => row.open && safeConfirmUrl(String(row.confirm_url)));
-    const hadValid = prior.rows.some((row) => safeConfirmUrl(String(row.confirm_url)));
-    if (!validOpen && !hadValid) {
+    const sameOpen = prior.rows.some(
+      (row) => row.open && safeConfirmUrl(String(row.confirm_url)) === confirmUrl,
+    );
+    if (!sameOpen) {
       await db().query(
         `insert into public.forwarding_confirmations (household_id, confirm_url, confirmation_code, expires_at)
          values ($1, $2, $3, now() + interval '1 hour')`,

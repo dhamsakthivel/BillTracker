@@ -1,10 +1,16 @@
 import { expect, test } from "vitest";
-import { allowedPublicHost, googleCallbackUrl } from "../src/lib/public-host";
+import {
+  allowedPublicHost,
+  gmailCallbackUrl,
+  googleCallbackUrl,
+  redirectForRequest,
+} from "../src/lib/public-host";
 
-test("custom domain and workers.dev hosts can start Google sign-in", () => {
+test("custom domain, workers.dev, and the published app can start Google sign-in", () => {
   expect(allowedPublicHost("myworldwisdom.com")).toBe(true);
   expect(allowedPublicHost("www.myworldwisdom.com")).toBe(true);
   expect(allowedPublicHost("bill-tracker.example.workers.dev")).toBe(true);
+  expect(allowedPublicHost("home-bill-tracker.apps.grok.bot")).toBe(true);
   expect(allowedPublicHost("evil.example")).toBe(false);
 });
 
@@ -15,5 +21,25 @@ test("Google callback stays on the public host", () => {
   expect(googleCallbackUrl(new Request("http://localhost:3000/login"))).toBe(
     "http://localhost:3000/api/auth/google/callback",
   );
+  expect(googleCallbackUrl(new Request("https://home-bill-tracker.apps.grok.bot/login"))).toBe(
+    "https://home-bill-tracker.apps.grok.bot/api/auth/google/callback",
+  );
   expect(googleCallbackUrl(new Request("https://evil.example/login"))).toBe("");
+});
+
+test("a saved redirect on another host or path is ignored", () => {
+  const grok = new Request("https://home-bill-tracker.apps.grok.bot/api/auth/google");
+  expect(
+    redirectForRequest(grok, "/api/auth/google/callback", "https://myworldwisdom.com/api/gmail/callback"),
+  ).toBe("https://home-bill-tracker.apps.grok.bot/api/auth/google/callback");
+  expect(gmailCallbackUrl(new Request("https://www.myworldwisdom.com/api/gmail/connect"))).toBe(
+    "https://www.myworldwisdom.com/api/gmail/callback",
+  );
+  expect(
+    redirectForRequest(
+      new Request("https://myworldwisdom.com/api/gmail/connect"),
+      "/api/gmail/callback",
+      "https://myworldwisdom.com/api/auth/google/callback",
+    ),
+  ).toBe("https://myworldwisdom.com/api/gmail/callback");
 });

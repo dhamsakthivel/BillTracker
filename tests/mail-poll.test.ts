@@ -15,6 +15,27 @@ test("mail poll fetches only this household and skips mail already saved", () =>
   expect(ids).toEqual(["fresh", "unknown"]);
 });
 
+test("a Gmail forwarding confirmation is fetched before other household mail", () => {
+  const ids = mailIdsToFetch(
+    [
+      { id: "bill-1", to: ["h-msd@bills.myworldwisdom.com"], from: "biller@example.com", subject: "Your bill" },
+      { id: "bill-2", to: ["h-msd@bills.myworldwisdom.com"], from: "biller@example.com", subject: "Invoice" },
+      { id: "bill-3", to: ["h-msd@bills.myworldwisdom.com"], from: "biller@example.com", subject: "Statement" },
+      { id: "bill-4", to: ["h-msd@bills.myworldwisdom.com"], from: "biller@example.com", subject: "Due" },
+      {
+        id: "confirm",
+        to: ["h-msd@bills.myworldwisdom.com"],
+        from: "noreply@google.com",
+        subject: "Gmail Forwarding Confirmation",
+      },
+    ],
+    "h-msd",
+    new Set(),
+  );
+  expect(ids[0]).toBe("confirm");
+  expect(ids).toHaveLength(MAIL_FETCH_LIMIT);
+});
+
 test("mail poll fetches only a few new messages in one request", () => {
   const items = Array.from({ length: 12 }, (_, index) => ({
     id: `mail-${index}`,
