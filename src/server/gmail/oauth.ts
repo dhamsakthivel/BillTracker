@@ -1,5 +1,5 @@
 import "server-only";
-import { GMAIL_SETTINGS_SCOPE } from "@/lib/gmail-filter";
+import { GMAIL_SETTINGS_MISSING, GMAIL_SETTINGS_SCOPE, gmailSettingsGranted } from "@/lib/gmail-filter";
 import { hashToken, randomToken } from "../crypto";
 import { db } from "../db";
 import { requireHousehold } from "../data/households";
@@ -67,10 +67,12 @@ export async function finishGmailConnect(code: string, state: string) {
   const token = (await response.json()) as {
     access_token?: string;
     refresh_token?: string;
+    scope?: string;
     error?: string;
   };
   if (!response.ok || !token.access_token) throw new Error("Google did not complete the Gmail connection");
   if (!token.refresh_token) throw new Error("Google did not return a saved Gmail connection. Connect again.");
+  if (!gmailSettingsGranted(token.scope)) throw new Error(GMAIL_SETTINGS_MISSING);
   const profile = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { authorization: `Bearer ${token.access_token}` },
   });
@@ -91,7 +93,8 @@ export async function accessTokenFromRefresh(refreshToken: string) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body,
   });
-  const token = (await response.json()) as { access_token?: string };
+  const token = (await response.json()) as { access_token?: string; scope?: string };
   if (!response.ok || !token.access_token) throw new Error("Gmail connection expired. Connect Gmail again.");
+  if (!gmailSettingsGranted(token.scope)) throw new Error(GMAIL_SETTINGS_MISSING);
   return token.access_token;
 }
