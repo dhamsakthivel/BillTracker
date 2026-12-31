@@ -27,7 +27,7 @@ export async function pollHouseholdMail(force = false) {
   lastPoll.set(household.id, now);
 
   const resend = new Resend(process.env.RESEND_API_KEY);
-  const listed = await resend.emails.receiving.list({ limit: 100 });
+  const listed = await resend.emails.receiving.list({ limit: 15 });
   if (listed.error || !listed.data) {
     const detail =
       listed.error && typeof listed.error === "object" && "message" in listed.error
