@@ -1,6 +1,6 @@
 # Bill Tracker
 
-Household bill tracker. Version 2 uses Gmail forwarding to a private address on `kiarpi.resend.app`.
+Household bill tracker. Version 2 uses Gmail forwarding to a private address on `bills.myworldwisdom.com`.
 
 ## Run locally
 
