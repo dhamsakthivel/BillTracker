@@ -1,5 +1,13 @@
 import "server-only";
 import { Resend } from "resend";
+import {
+  MAIL_FETCH_LIMIT,
+  MAIL_LIST_LIMIT,
+  addressList,
+  mailIdsToFetch,
+  mailRecipients,
+} from "@/lib/mail-poll";
+import { db } from "../db";
 import { activeAddress, requireHousehold } from "../data/households";
 import { matchingLocalParts } from "./parse";
 import { processReceivedEmail, type ReceivedMail } from "./process";
@@ -10,11 +18,7 @@ export function mailConfigured() {
   return (process.env.RESEND_API_KEY?.trim() ?? "") !== "";
 }
 
-export function addressList(value: unknown): string[] {
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
-  if (typeof value === "string" && value.trim()) return [value];
-  return [];
-}
+export { addressList };
 
 export async function pollHouseholdMail(force = false) {
   if (!mailConfigured()) return { checked: false, found: 0, bills: 0, confirmation: false };
@@ -27,7 +31,7 @@ export async function pollHouseholdMail(force = false) {
   lastPoll.set(household.id, now);
 
   const resend = new Resend(process.env.RESEND_API_KEY);
-  const listed = await resend.emails.receiving.list({ limit: 100 });
+  const listed = await resend.emails.receiving.list({ limit: MAIL_LIST_LIMIT });
   if (listed.error || !listed.data) {
     const detail =
       listed.error && typeof listed.error === "object" && "message" in listed.error
@@ -36,19 +40,19 @@ export async function pollHouseholdMail(force = false) {
     throw new Error(detail);
   }
 
+  const items = listed.data.data ?? [];
+  const processedIds = await processedMailIds(items.map((item) => item.id));
+  const fetchIds = new Set(mailIdsToFetch(items, localPart, processedIds, MAIL_FETCH_LIMIT));
+
   let found = 0;
   let bills = 0;
   let confirmation = false;
-  for (const item of listed.data.data ?? []) {
+  for (const item of items) {
+    if (!fetchIds.has(item.id)) continue;
     const full = await resend.emails.receiving.get(item.id);
     if (full.error || !full.data) continue;
     const mail = full.data as ReceivedMail;
-    const recipients = [
-      ...addressList(mail.to),
-      ...addressList(mail.received_for),
-      ...addressList(item.to),
-      ...addressList("received_for" in item ? item.received_for : []),
-    ];
+    const recipients = [...mailRecipients(mail), ...mailRecipients(item)];
     if (recipients.length > 0 && !matchingLocalParts(recipients).includes(localPart)) continue;
     const result = await processReceivedEmail({
       ...mail,
@@ -60,4 +64,14 @@ export async function pollHouseholdMail(force = false) {
     if (result === "confirmation") confirmation = true;
   }
   return { checked: true, found, bills, confirmation };
+}
+
+async function processedMailIds(ids: string[]) {
+  if (ids.length === 0) return new Set<string>();
+  const result = await db().query(
+    `select resend_email_id from public.inbound_emails
+     where resend_email_id = any($1::text[]) and state = 'processed'`,
+    [ids],
+  );
+  return new Set(result.rows.map((row) => String(row.resend_email_id)));
 }

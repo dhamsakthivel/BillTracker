@@ -28,6 +28,8 @@ const cache = globalThis as unknown as {
   dbSchema?: Promise<void>;
 };
 
+const requestClients = new WeakMap<object, Promise<pg.Client>>();
+
 async function databaseUrl() {
   const direct = process.env.DATABASE_URL?.trim() ?? "";
   if (direct !== "") return direct;
@@ -80,11 +82,11 @@ async function query(text: string, params: unknown[]): Promise<QueryResult> {
   if (url !== "") {
     await preparePostgres(url);
     if (cloudflareLive()) {
-      const client = await openClient(url);
+      const client = await requestClient(url);
       try {
-        return normalize(await client.query(text, params));
+        return normalize(await client.connection.query(text, params));
       } finally {
-        await client.end().catch(() => undefined);
+        if (client.oneOff) await client.connection.end().catch(() => undefined);
       }
     }
     return normalize(await pool(url).query(text, params));
@@ -101,6 +103,38 @@ async function openClient(url: string) {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   return client;
+}
+
+async function requestClient(url: string) {
+  let context: { ctx: object } | undefined;
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    context = getCloudflareContext();
+  } catch {
+    context = undefined;
+  }
+  if (!context) {
+    return { connection: await openClient(url), oneOff: true };
+  }
+  const existing = requestClients.get(context.ctx);
+  if (existing) return { connection: await existing, oneOff: false };
+  const pending = openClient(url).catch((error: unknown) => {
+    requestClients.delete(context.ctx);
+    throw error;
+  });
+  requestClients.set(context.ctx, pending);
+  try {
+    const { after } = await import("next/server");
+    after(async () => {
+      requestClients.delete(context.ctx);
+      const client = await pending.catch(() => undefined);
+      await client?.end().catch(() => undefined);
+    });
+  } catch {
+    requestClients.delete(context.ctx);
+    return { connection: await pending, oneOff: true };
+  }
+  return { connection: await pending, oneOff: false };
 }
 
 async function preparePostgres(url: string) {

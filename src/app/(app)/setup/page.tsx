@@ -39,23 +39,31 @@ export default async function SetupPage({
         const detail = error instanceof Error ? error.message : "";
         mailError = detail ? `Could not check for new mail. ${detail}` : "Could not check for new mail";
       }
-      confirmation = await openConfirmation();
-      if (confirmation && !confirmation.expired) {
-        try {
-          if (await confirmGoogleForwarding(confirmation.confirm_url)) {
-            await closeOpenConfirmations(membership.id);
-            confirmation = await openConfirmation();
+      try {
+        confirmation = await openConfirmation();
+        if (confirmation && !confirmation.expired) {
+          try {
+            if (await confirmGoogleForwarding(confirmation.confirm_url)) {
+              await closeOpenConfirmations(membership.id);
+              confirmation = await openConfirmation();
+            }
+          } catch (error) {
+            console.error(error);
           }
+        }
+        try {
+          await finishGmailFilterSetup();
         } catch (error) {
           console.error(error);
         }
-      }
-      try {
-        await finishGmailFilterSetup();
+        gmail = await gmailSetup();
       } catch (error) {
         console.error(error);
+        if (!mailError) {
+          const detail = error instanceof Error ? error.message : "";
+          mailError = detail ? `Could not finish Gmail setup. ${detail}` : "Could not finish Gmail setup.";
+        }
       }
-      gmail = await gmailSetup();
     } else {
       confirmation = await openConfirmation();
     }
@@ -110,7 +118,7 @@ export default async function SetupPage({
                 <CopyAddress address={address} />
               </div>
               <p className="mt-3 text-sm text-slate-600">
-                In Gmail, choose Add a forwarding address, paste, and approve. Leave this page open.
+                In Gmail, choose Add a forwarding address, paste this address, and approve. Leave Forward a copy of incoming mail off. Leave this page open.
               </p>
             </>
           ) : null}
@@ -118,7 +126,14 @@ export default async function SetupPage({
             <p className="mt-3">Waiting for Gmail to confirm the forwarding address.</p>
           ) : null}
           {gmail.status === "error" ? (
-            <p className="mt-3 text-slate-600">{gmail.detail || "Gmail setup failed. Connect Gmail again."}</p>
+            <>
+              <p className="mt-3 text-slate-600">{gmail.detail || "Gmail setup failed. Connect Gmail again."}</p>
+              <p className="mt-3 break-all font-medium">{address}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <OpenGmailForwarding address={address} />
+                <CopyAddress address={address} />
+              </div>
+            </>
           ) : null}
           <form action="/forms" method="post" className="mt-4">
             <input type="hidden" name="intent" value="disconnect-gmail" />
