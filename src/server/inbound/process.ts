@@ -4,7 +4,6 @@ import { categoryFromBillerName } from "@/lib/category";
 import { db } from "../db";
 import { closeOpenConfirmations, safeConfirmUrl } from "../data/confirmations";
 import { confirmGoogleForwarding } from "../gmail/confirm";
-import { finishGmailFilterSetupFor } from "../gmail/setup";
 import {
   billerName,
   forwardedBiller,
@@ -105,7 +104,6 @@ export async function processReceivedEmail(mail: ReceivedMail, svixId?: string) 
     try {
       if (await confirmGoogleForwarding(confirmUrl)) {
         await closeOpenConfirmations(household.id);
-        await finishGmailFilterSetupFor(household.id);
       }
     } catch (error) {
       console.error(error);

@@ -24,7 +24,7 @@ export default async function OnboardingPage({
   return (
     <main className="mx-auto max-w-lg px-5 py-10">
       <h1 className="text-2xl font-semibold">Create your household</h1>
-      <p className="mt-2 text-slate-600">Next, connect Gmail. The app sets up the rest.</p>
+      <p className="mt-2 text-slate-600">Next, create a mailbox filter that sends bill mail to this household.</p>
       {params.failed ? <p className="mt-3 text-slate-600">The household could not be created. Try again.</p> : null}
       <form action="/forms" method="post" className="mt-6 flex flex-col gap-3">
         <input type="hidden" name="intent" value="create-household" />
